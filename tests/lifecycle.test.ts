@@ -29,6 +29,13 @@ vi.mock("@/services/discordService", async (importOriginal) => {
   };
 });
 
+const invalidateOgMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/og/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/og/renderCache")>();
+  return { ...actual, invalidateOg: invalidateOgMock };
+});
+
 import { createApp } from "@/app";
 import { prisma } from "@/client";
 import { BadRequestError, NotFoundError } from "@/errors";
@@ -512,5 +519,29 @@ describe("tightening at the route level", () => {
       .send({ tag: 2, bogus: true });
     expect(response.status).toBe(400);
     expect(response.body.message).toBe("Unknown fields: bogus");
+  });
+});
+
+describe("og render cache invalidation on lifecycle writes", () => {
+  beforeEach(() => {
+    invalidateOgMock.mockClear();
+  });
+
+  it("publishPoll invalidates on the mutating path only", async () => {
+    pollById(3).start_time = P3_PAST_START;
+    await publishPoll(3, {
+      message_id: MESSAGE_ID,
+      crosspost_message_ids: CROSSPOST_IDS,
+    });
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+
+    invalidateOgMock.mockClear();
+    await publishPoll(1, { message_id: 999n, crosspost_message_ids: [] });
+    expect(invalidateOgMock).not.toHaveBeenCalled();
+  });
+
+  it("crosspostPoll invalidates", async () => {
+    await crosspostPoll(1, 888n);
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
   });
 });

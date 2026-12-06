@@ -1,14 +1,38 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { RenderedPng, SatoriElement } from "@/og/render";
 import {
   type OgListInput,
   type OgPollInput,
   getOgHome,
   getOgList,
   getOgPoll,
+  invalidateOg,
   renderOg,
 } from "@/og/service";
 import { FIXTURE_POLLS, type FixturePoll } from "./fixtures";
+
+// Controllable renderElement passthrough: tests that need to pin PNG
+// sizes or render timing set renderHook.fn; everything else renders for
+// real through the actual implementation.
+const renderHook = vi.hoisted(() => ({
+  fn: null as null | ((width: number) => Promise<RenderedPng>),
+}));
+
+vi.mock("@/og/render", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/og/render")>();
+  return {
+    ...actual,
+    renderElement: (
+      el: SatoriElement,
+      width: number,
+      opts?: { minHeight?: number },
+    ) =>
+      renderHook.fn !== null
+        ? renderHook.fn(width)
+        : actual.renderElement(el, width, opts),
+  };
+});
 
 const RENDER_WIDTH = 600;
 const POLL_MIN_HEIGHT = 315;
@@ -187,5 +211,57 @@ describe("renderOg", () => {
     const a = await renderOg("poll", pollInput(104), RENDER_WIDTH);
     const b = await renderOg("poll", pollInput(105), RENDER_WIDTH);
     expect(b).not.toBe(a);
+  });
+});
+
+describe("invalidateOg", () => {
+  afterEach(() => {
+    renderHook.fn = null;
+  });
+
+  it("re-renders a previously cached key after invalidation", async () => {
+    const first = await renderOg("poll", pollInput(201), RENDER_WIDTH);
+    const cached = await renderOg("poll", pollInput(201), RENDER_WIDTH);
+    expect(cached).toBe(first);
+
+    invalidateOg();
+
+    const reRendered = await renderOg("poll", pollInput(201), RENDER_WIDTH);
+    expect(reRendered).not.toBe(first);
+  });
+
+  it("does not join a stale in-flight render and never caches its result", async () => {
+    const stale = renderOg("poll", pollInput(301), RENDER_WIDTH);
+    invalidateOg();
+    const fresh = await renderOg("poll", pollInput(301), RENDER_WIDTH);
+    const staleResult = await stale;
+
+    expect(fresh).not.toBe(staleResult);
+    const cached = await renderOg("poll", pollInput(301), RENDER_WIDTH);
+    expect(cached).toBe(fresh);
+  });
+
+  it("resets byte accounting so post-flush entries stay cached", async () => {
+    renderHook.fn = async (width) => ({
+      png: Buffer.allocUnsafe(70 * 1024 * 1024),
+      width,
+      height: 315,
+      renderMs: 0,
+    });
+    await renderOg("poll", pollInput(401), RENDER_WIDTH);
+
+    invalidateOg();
+
+    renderHook.fn = async (width) => ({
+      png: Buffer.alloc(1024),
+      width,
+      height: 315,
+      renderMs: 0,
+    });
+    const first = await renderOg("poll", pollInput(402), RENDER_WIDTH);
+    await renderOg("poll", pollInput(403), RENDER_WIDTH);
+    const again = await renderOg("poll", pollInput(402), RENDER_WIDTH);
+
+    expect(again).toBe(first);
   });
 });

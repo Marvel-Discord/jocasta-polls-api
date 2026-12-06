@@ -2,6 +2,7 @@ import config from "@/config";
 import { prisma } from "@/client";
 import { ApiError, BadRequestError, NotFoundError } from "@/errors";
 import { moduleLogger } from "@/logger";
+import { invalidateOg } from "@/og/renderCache";
 import { Prisma } from "@/generated/prisma/client";
 import { getPollsFromList } from "@/services/pollReadService";
 import {
@@ -181,6 +182,7 @@ export async function createPolls(
   );
 
   createdPolls.forEach((poll) => emitBotEvent("polls", "create", poll.id));
+  invalidateOg();
 
   logger.info(
     `Created ${createdPolls.length} polls: ${createdPolls
@@ -271,6 +273,7 @@ export async function updatePolls(
     }),
   );
   updatedPolls.forEach((poll) => emitBotEvent("polls", "update", poll.id));
+  invalidateOg();
   logger.info(
     `Updated ${updatedPolls.length} polls: ${updatedPolls
       .map((p) => `"${p.question}"`)
@@ -320,6 +323,7 @@ export async function deletePolls(
   }
 
   polls.forEach((poll) => emitBotEvent("polls", "delete", poll.id));
+  invalidateOg();
 
   logger.info(`Deleted ${deletedPolls.count} polls with IDs: ${ids.join(", ")}`);
   return deletedPolls;
@@ -389,6 +393,7 @@ export async function updatePollsByTag(
   );
 
   updatedPolls.forEach((poll) => emitBotEvent("polls", "update", poll.id));
+  invalidateOg();
   logger.info(
     `Updated ${updatedPolls.length} polls by tag ${tag}: ${updatedPolls
       .map((p) => `"${p.question}"`)

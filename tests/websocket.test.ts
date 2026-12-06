@@ -12,13 +12,20 @@
  * receiving frames. That describe runs last because the broadcast fn
  * is a module-level singleton the second attach overwrites.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import WebSocket from "ws";
 import type { RawData, WebSocket as WsClient } from "ws";
+
+const invalidateOgMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/og/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/og/renderCache")>();
+  return { ...actual, invalidateOg: invalidateOgMock };
+});
 
 import { createApp } from "@/app";
 import { runBotContext } from "@/context/botContext";
@@ -363,6 +370,21 @@ describe("service write emission (real service calls end-to-end)", () => {
 
     await updateTag(1, { name: "renamed" });
     expect(await nextMessage(ws)).toBe('{"table":"tags","operation":"update","id":1}');
+  });
+
+  it("tag create and update invalidate the og render cache", async () => {
+    invalidateOgMock.mockClear();
+
+    await createTag({
+      name: "og flush tag",
+      guild_id: FIXTURE_GUILD_ID,
+      channel_id: 101n,
+    });
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+
+    invalidateOgMock.mockClear();
+    await updateTag(1, { name: "renamed" });
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
   });
 
   it("bulk writes emit one frame per poll, not one for the batch", async () => {

@@ -13,6 +13,12 @@ import {
   cardContentWidth,
 } from "@/og/cards";
 import { BASE_WIDTH, type RenderedPng, renderElement } from "@/og/render";
+import {
+  currentGeneration,
+  pngGet,
+  pngInflight,
+  pngSet,
+} from "@/og/renderCache";
 import { getPolls } from "@/services/pollReadService";
 import { computePublished } from "@/services/pollSerializer";
 import { getTagById } from "@/services/tagService";
@@ -38,7 +44,6 @@ export interface OgListParams {
 const NEW_WINDOW_MS = 48 * 3600 * 1000;
 const LIST_LIMIT = 5;
 const HOME_LIMIT = 6;
-const PNG_CACHE_BYTES = 64 * 1024 * 1024;
 
 const ORDER_MAP: Record<OgOrder, { order: OrderType; orderDir: OrderDir }> = {
   newest: { order: OrderType.Time, orderDir: OrderDir.Desc },
@@ -200,35 +205,7 @@ async function renderOgUncached(
   });
 }
 
-const pngCache = new Map<string, RenderedPng>();
-const pngInflight = new Map<string, Promise<RenderedPng>>();
-let pngCacheBytes = 0;
-
-function pngGet(key: string): RenderedPng | null {
-  const hit = pngCache.get(key);
-  if (hit === undefined) return null;
-  pngCache.delete(key);
-  pngCache.set(key, hit);
-  return hit;
-}
-
-function pngSet(key: string, value: RenderedPng): void {
-  const existing = pngCache.get(key);
-  if (existing !== undefined) {
-    pngCacheBytes -= existing.png.length;
-    pngCache.delete(key);
-  }
-  pngCache.set(key, value);
-  pngCacheBytes += value.png.length;
-  while (pngCacheBytes > PNG_CACHE_BYTES && pngCache.size > 1) {
-    const oldest = pngCache.keys().next().value;
-    if (oldest === undefined) break;
-    const evicted = pngCache.get(oldest);
-    if (evicted === undefined) break;
-    pngCacheBytes -= evicted.png.length;
-    pngCache.delete(oldest);
-  }
-}
+export { invalidateOg } from "@/og/renderCache";
 
 export async function renderOg(
   kind: OgKind,
@@ -238,15 +215,17 @@ export async function renderOg(
   const key = ogCacheKey(kind, input, width);
   const hit = pngGet(key);
   if (hit !== null) return hit;
-  const pending = pngInflight.get(key);
+  const gen = currentGeneration();
+  const inflightKey = `${key}:g${gen}`;
+  const pending = pngInflight.get(inflightKey);
   if (pending !== undefined) return pending;
   const rendering = renderOgUncached(kind, input, width);
-  pngInflight.set(key, rendering);
+  pngInflight.set(inflightKey, rendering);
   try {
     const rendered = await rendering;
-    pngSet(key, rendered);
+    if (gen === currentGeneration()) pngSet(key, rendered);
     return rendered;
   } finally {
-    pngInflight.delete(key);
+    pngInflight.delete(inflightKey);
   }
 }

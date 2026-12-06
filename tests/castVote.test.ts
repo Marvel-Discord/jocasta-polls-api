@@ -21,6 +21,13 @@ vi.mock("@/utils/checkDiscordMembership", () => ({
   attachManagementPermsFlag: async () => false,
 }));
 
+const invalidateOgMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/og/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/og/renderCache")>();
+  return { ...actual, invalidateOg: invalidateOgMock };
+});
+
 import { createApp } from "@/app";
 import { BadRequestError, NotFoundError } from "@/errors";
 import { errorHandler } from "@/middleware/errorHandler";
@@ -238,5 +245,24 @@ describe("bot vote shim (POST /api/v1/bot/polls/:pollId/vote)", () => {
       .send({ choice: 0 });
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe("og render cache invalidation on votes", () => {
+  beforeEach(() => {
+    invalidateOgMock.mockClear();
+  });
+
+  it("invalidates on vote create, update, and remove", async () => {
+    await castVote(4, FIXTURE_USER_ID, 1);
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+
+    invalidateOgMock.mockClear();
+    await castVote(4, FIXTURE_USER_ID, 0);
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+
+    invalidateOgMock.mockClear();
+    await castVote(4, FIXTURE_USER_ID, null);
+    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
   });
 });
