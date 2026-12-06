@@ -11,6 +11,7 @@ export interface OgPollInput {
   totalVotes: number;
   image: string | null;
   isNew: boolean;
+  startTime: Date | null;
 }
 
 export interface OgListEntry {
@@ -18,6 +19,7 @@ export interface OgListEntry {
   question: string;
   tag: { name: string; colour: number | null } | null;
   totalVotes: number;
+  startTime: Date | null;
 }
 
 export interface OgListInput {

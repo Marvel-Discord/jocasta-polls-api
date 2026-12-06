@@ -68,6 +68,7 @@ function poll(overrides: Partial<OgPollInput> = {}): OgPollInput {
     totalVotes: 1234,
     image: null,
     isNew: true,
+    startTime: null,
     ...overrides,
   };
 }
@@ -78,6 +79,7 @@ function entry(id: number, question: string, totalVotes = 42): OgListEntry {
     question,
     tag: { name: "movies", colour: null },
     totalVotes,
+    startTime: null,
   };
 }
 

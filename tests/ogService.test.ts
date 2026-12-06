@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RenderedPng, SatoriElement } from "@/og/render";
 import {
+  type OgHomeInput,
   type OgListInput,
   type OgPollInput,
   getOgHome,
   getOgList,
   getOgPoll,
   invalidateOg,
+  ogCacheTtlSeconds,
   renderOg,
 } from "@/og/service";
 import { FIXTURE_POLLS, type FixturePoll } from "./fixtures";
@@ -57,6 +59,7 @@ function pollInput(id: number): OgPollInput {
     totalVotes: 3,
     image: null,
     isNew: false,
+    startTime: null,
   };
 }
 
@@ -71,6 +74,7 @@ describe("getOgPoll", () => {
       totalVotes: 3,
       image: null,
       isNew: false,
+      startTime: PRISTINE_POLLS[0].start_time,
     });
     expect((await getOgPoll(2))?.totalVotes).toBe(2);
   });
@@ -101,6 +105,7 @@ describe("getOgList", () => {
         question: "P1 published visible voting",
         tag: { name: "T1 persistent tag", colour: null },
         totalVotes: 3,
+        startTime: PRISTINE_POLLS[0].start_time,
       },
     ]);
   });
@@ -193,10 +198,10 @@ describe("renderOg", () => {
     expect(brandRendered.height).toBeGreaterThan(0);
   });
 
-  it("returns the identical rendered object for a repeated key", async () => {
+  it("returns the identical rendered PNG for a repeated key", async () => {
     const first = await renderOg("poll", pollInput(102), RENDER_WIDTH);
     const second = await renderOg("poll", pollInput(102), RENDER_WIDTH);
-    expect(second).toBe(first);
+    expect(second.png).toBe(first.png);
   });
 
   it("dedupes concurrent renders for the same key", async () => {
@@ -204,13 +209,208 @@ describe("renderOg", () => {
       renderOg("poll", pollInput(103), RENDER_WIDTH),
       renderOg("poll", pollInput(103), RENDER_WIDTH),
     ]);
-    expect(a).toBe(b);
+    expect(a.png).toBe(b.png);
   });
 
   it("renders distinct keys independently", async () => {
     const a = await renderOg("poll", pollInput(104), RENDER_WIDTH);
     const b = await renderOg("poll", pollInput(105), RENDER_WIDTH);
-    expect(b).not.toBe(a);
+    expect(b.png).not.toBe(a.png);
+  });
+});
+
+describe("ogCacheTtlSeconds", () => {
+  const MIN = 60 * 1000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+  const NOW = new Date("2026-12-06T12:00:00.000Z");
+
+  function ago(ms: number): Date {
+    return new Date(NOW.getTime() - ms);
+  }
+
+  it("maps ages below two hours to the 5-minute tier", () => {
+    expect(ogCacheTtlSeconds([ago(0)], undefined, NOW)).toBe(300);
+    expect(ogCacheTtlSeconds([ago(2 * HOUR - 1000)], undefined, NOW)).toBe(300);
+  });
+
+  it("treats exactly two hours as the 15-minute tier", () => {
+    expect(ogCacheTtlSeconds([ago(2 * HOUR)], undefined, NOW)).toBe(900);
+  });
+
+  it("treats exactly 24 hours as the 2-hour tier", () => {
+    expect(ogCacheTtlSeconds([ago(DAY)], undefined, NOW)).toBe(7200);
+  });
+
+  it("treats exactly seven days as the 24-hour tier", () => {
+    expect(ogCacheTtlSeconds([ago(7 * DAY)], undefined, NOW)).toBe(86400);
+  });
+
+  it("maps negative ages to the 5-minute tier", () => {
+    expect(
+      ogCacheTtlSeconds([new Date(NOW.getTime() + HOUR)], undefined, NOW),
+    ).toBe(300);
+  });
+
+  it("returns 86400 for no polls or all-null start times", () => {
+    expect(ogCacheTtlSeconds([], undefined, NOW)).toBe(86400);
+    expect(ogCacheTtlSeconds([null, null], undefined, NOW)).toBe(86400);
+  });
+
+  it("skips null start times when picking the minimum age", () => {
+    expect(ogCacheTtlSeconds([null, ago(30 * DAY)], undefined, NOW)).toBe(
+      86400,
+    );
+  });
+
+  it("uses the minimum age across polls", () => {
+    expect(
+      ogCacheTtlSeconds([ago(30 * DAY), ago(30 * MIN)], undefined, NOW),
+    ).toBe(300);
+    expect(
+      ogCacheTtlSeconds([ago(30 * DAY), ago(3 * HOUR)], undefined, NOW),
+    ).toBe(900);
+  });
+
+  it("caps the tier via min without raising it", () => {
+    expect(ogCacheTtlSeconds([ago(30 * DAY)], 43200, NOW)).toBe(43200);
+    expect(ogCacheTtlSeconds([ago(30 * MIN)], 43200, NOW)).toBe(300);
+    expect(ogCacheTtlSeconds([ago(30 * HOUR)], 43200, NOW)).toBe(7200);
+  });
+});
+
+describe("renderOg cache TTL selection", () => {
+  const MIN = 60 * 1000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+
+  beforeEach(() => {
+    renderHook.fn = async (width) => ({
+      png: Buffer.alloc(8),
+      width,
+      height: 100,
+      renderMs: 0,
+    });
+  });
+
+  afterEach(() => {
+    renderHook.fn = null;
+  });
+
+  it("tiers a poll card by the poll's own start time", async () => {
+    const cases: Array<[number, number]> = [
+      [30 * MIN, 300],
+      [3 * HOUR, 900],
+      [30 * HOUR, 7200],
+      [30 * DAY, 86400],
+    ];
+    for (const [ageMs, ttl] of cases) {
+      const input = {
+        ...pollInput(601),
+        startTime: new Date(Date.now() - ageMs),
+      };
+      const rendered = await renderOg("poll", input, RENDER_WIDTH);
+      expect(rendered.cacheTtlSeconds).toBe(ttl);
+    }
+  });
+
+  it("recomputes the tier on cache hits as the poll ages", async () => {
+    const freshInput = {
+      ...pollInput(602),
+      startTime: new Date(Date.now() - 30 * MIN),
+    };
+    const fresh = await renderOg("poll", freshInput, RENDER_WIDTH);
+    expect(fresh.cacheTtlSeconds).toBe(300);
+    const agedInput = {
+      ...pollInput(602),
+      startTime: new Date(Date.now() - 30 * DAY),
+    };
+    const aged = await renderOg("poll", agedInput, RENDER_WIDTH);
+    expect(aged.cacheTtlSeconds).toBe(86400);
+    expect(aged.png).toBe(fresh.png);
+  });
+
+  it("tiers list cards by the minimum age across entries", async () => {
+    const list: OgListInput = {
+      mode: "search",
+      query: "loki",
+      order: "newest",
+      total: 2,
+      entries: [
+        {
+          id: 611,
+          question: "old?",
+          tag: null,
+          totalVotes: 1,
+          startTime: new Date(Date.now() - 30 * DAY),
+        },
+        {
+          id: 612,
+          question: "young?",
+          tag: null,
+          totalVotes: 2,
+          startTime: new Date(Date.now() - 30 * MIN),
+        },
+      ],
+    };
+    const rendered = await renderOg("search", list, RENDER_WIDTH);
+    expect(rendered.cacheTtlSeconds).toBe(300);
+  });
+
+  it("returns 86400 for a list with no entries", async () => {
+    const list: OgListInput = {
+      mode: "tag",
+      order: "newest",
+      total: 0,
+      entries: [],
+    };
+    const rendered = await renderOg("tag", list, RENDER_WIDTH);
+    expect(rendered.cacheTtlSeconds).toBe(86400);
+  });
+
+  it("caps the home card at 43200 when every poll is old", async () => {
+    const home: OgHomeInput = {
+      featured: {
+        ...pollInput(621),
+        startTime: new Date(Date.now() - 30 * DAY),
+      },
+      recent: [
+        {
+          id: 622,
+          question: "r?",
+          tag: null,
+          totalVotes: 1,
+          startTime: new Date(Date.now() - 60 * DAY),
+        },
+      ],
+    };
+    const rendered = await renderOg("home", home, RENDER_WIDTH);
+    expect(rendered.cacheTtlSeconds).toBe(43200);
+  });
+
+  it("uses the minimum age for the home card when a poll is fresh", async () => {
+    const home: OgHomeInput = {
+      featured: {
+        ...pollInput(623),
+        startTime: new Date(Date.now() - 30 * DAY),
+      },
+      recent: [
+        {
+          id: 624,
+          question: "r?",
+          tag: null,
+          totalVotes: 1,
+          startTime: new Date(Date.now() - 30 * MIN),
+        },
+      ],
+    };
+    const rendered = await renderOg("home", home, RENDER_WIDTH);
+    expect(rendered.cacheTtlSeconds).toBe(300);
+  });
+
+  it("returns 86400 for the brand fallback", async () => {
+    const rendered = await renderOg("brand", null, RENDER_WIDTH);
+    expect(rendered.cacheTtlSeconds).toBe(86400);
   });
 });
 
@@ -222,12 +422,12 @@ describe("invalidateOg", () => {
   it("re-renders a previously cached key after invalidation", async () => {
     const first = await renderOg("poll", pollInput(201), RENDER_WIDTH);
     const cached = await renderOg("poll", pollInput(201), RENDER_WIDTH);
-    expect(cached).toBe(first);
+    expect(cached.png).toBe(first.png);
 
     invalidateOg();
 
     const reRendered = await renderOg("poll", pollInput(201), RENDER_WIDTH);
-    expect(reRendered).not.toBe(first);
+    expect(reRendered.png).not.toBe(first.png);
   });
 
   it("does not join a stale in-flight render and never caches its result", async () => {
@@ -236,9 +436,9 @@ describe("invalidateOg", () => {
     const fresh = await renderOg("poll", pollInput(301), RENDER_WIDTH);
     const staleResult = await stale;
 
-    expect(fresh).not.toBe(staleResult);
+    expect(fresh.png).not.toBe(staleResult.png);
     const cached = await renderOg("poll", pollInput(301), RENDER_WIDTH);
-    expect(cached).toBe(fresh);
+    expect(cached.png).toBe(fresh.png);
   });
 
   it("resets byte accounting so post-flush entries stay cached", async () => {
@@ -262,6 +462,6 @@ describe("invalidateOg", () => {
     await renderOg("poll", pollInput(403), RENDER_WIDTH);
     const again = await renderOg("poll", pollInput(402), RENDER_WIDTH);
 
-    expect(again).toBe(first);
+    expect(again.png).toBe(first.png);
   });
 });

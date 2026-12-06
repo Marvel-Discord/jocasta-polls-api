@@ -38,11 +38,15 @@ function pngGet(path: string) {
     .buffer(true);
 }
 
-function expectPngResponse(res: request.Response, minHeight: number) {
+function expectPngResponse(
+  res: request.Response,
+  minHeight: number,
+  expectedTtl: number,
+) {
   expect(res.status).toBe(200);
   expect(res.headers["content-type"]).toContain("image/png");
   expect(res.headers["cache-control"]).toBe(
-    "public, max-age=300, s-maxage=600",
+    `public, max-age=${expectedTtl}, s-maxage=${expectedTtl}`,
   );
   expect(res.headers["x-final-width"]).toBe(String(RENDER_WIDTH));
   expect(Number(res.headers["x-final-height"])).toBeGreaterThanOrEqual(
@@ -58,7 +62,7 @@ function expectPngResponse(res: request.Response, minHeight: number) {
 describe("GET /og/poll/:id.png", () => {
   it("serves a published poll as a w2000 PNG with cache and render headers", async () => {
     const res = await pngGet(`${BASE}/poll/1.png`);
-    expectPngResponse(res, POLL_MIN_HEIGHT);
+    expectPngResponse(res, POLL_MIN_HEIGHT, 86400);
   });
 
   it("404s an unpublished scheduled poll (future start_time)", async () => {
@@ -80,12 +84,12 @@ describe("GET /og/poll/:id.png", () => {
 describe("GET /og/search.png", () => {
   it("serves a search list card PNG", async () => {
     const res = await pngGet(`${BASE}/search.png?search=P1`);
-    expectPngResponse(res, 1);
+    expectPngResponse(res, 1, 86400);
   });
 
   it("serves a merged search+tag list card PNG", async () => {
     const res = await pngGet(`${BASE}/search.png?search=zephyr&tag=1`);
-    expectPngResponse(res, 1);
+    expectPngResponse(res, 1, 86400);
   });
 
   it("400s an empty search with no tag", async () => {
@@ -112,14 +116,14 @@ describe("GET /og/search.png", () => {
 
   it("serves a tag-scoped card when only tag is present", async () => {
     const res = await pngGet(`${BASE}/search.png?tag=1`);
-    expectPngResponse(res, 1);
+    expectPngResponse(res, 1, 86400);
   });
 });
 
 describe("GET /og/tag/:tagId.png", () => {
   it("serves a tag browse card PNG", async () => {
     const res = await pngGet(`${BASE}/tag/1.png`);
-    expectPngResponse(res, 1);
+    expectPngResponse(res, 1, 86400);
   });
 
   it("400s a bogus order", async () => {
@@ -131,12 +135,79 @@ describe("GET /og/tag/:tagId.png", () => {
 describe("GET /og/home.png", () => {
   it("serves the home card PNG", async () => {
     const res = await pngGet(`${BASE}/home.png`);
-    expectPngResponse(res, 1);
+    expectPngResponse(res, 1, 43200);
   });
 
   it("serves the cached brand fallback PNG when there is no home data", async () => {
     FIXTURE_POLLS.length = 0;
     const res = await pngGet(`${BASE}/home.png`);
-    expectPngResponse(res, 1);
+    expectPngResponse(res, 1, 86400);
+  });
+});
+
+describe("og version param", () => {
+  it("returns the same render across different valid v values", async () => {
+    const first = await pngGet(`${BASE}/poll/1.png?v=abc123_DEF-g`);
+    expectPngResponse(first, POLL_MIN_HEIGHT, 86400);
+    const second = await pngGet(`${BASE}/poll/1.png?v=other456`);
+    expectPngResponse(second, POLL_MIN_HEIGHT, 86400);
+    expect((second.body as Buffer).equals(first.body as Buffer)).toBe(true);
+    expect(second.headers.etag).toBe(first.headers.etag);
+    expect(second.headers["x-render-ms"]).toBe(first.headers["x-render-ms"]);
+  });
+
+  it("400s a 65-character v on every og route", async () => {
+    const long = "a".repeat(65);
+    for (const path of [
+      `${BASE}/poll/1.png?v=${long}`,
+      `${BASE}/search.png?search=P1&v=${long}`,
+      `${BASE}/tag/1.png?v=${long}`,
+      `${BASE}/home.png?v=${long}`,
+    ]) {
+      const res = await request(app).get(path);
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("400s a v outside the version alphabet on every og route", async () => {
+    for (const path of [
+      `${BASE}/poll/1.png?v=bad!char`,
+      `${BASE}/search.png?search=P1&v=no!pe`,
+      `${BASE}/tag/1.png?v=tag!v`,
+      `${BASE}/home.png?v=home!v`,
+    ]) {
+      const res = await request(app).get(path);
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("accepts a valid v on the list, tag, and home routes", async () => {
+    const search = await pngGet(`${BASE}/search.png?search=P1&v=v1_a`);
+    expectPngResponse(search, 1, 86400);
+    const tag = await pngGet(`${BASE}/tag/1.png?v=tag_v-1`);
+    expectPngResponse(tag, 1, 86400);
+    const home = await pngGet(`${BASE}/home.png?v=home_v-1`);
+    expectPngResponse(home, 1, 43200);
+  });
+});
+
+describe("og routes are session-free", () => {
+  it("sets no cookie on any og route response", async () => {
+    for (const path of [
+      `${BASE}/poll/1.png`,
+      `${BASE}/search.png?search=P1`,
+      `${BASE}/tag/1.png`,
+      `${BASE}/home.png`,
+    ]) {
+      const res = await pngGet(path);
+      expect(res.status).toBe(200);
+      expect(res.headers["set-cookie"]).toBeUndefined();
+    }
+  });
+
+  it("still sets a session cookie on non-og routes", async () => {
+    const res = await request(app).get("/api/v1/health");
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeDefined();
   });
 });

@@ -1,7 +1,7 @@
 import { BadRequestError, NotFoundError } from "@/errors";
-import type { RenderedPng } from "@/og/render";
 import {
   type OgOrder,
+  type OgRenderResult,
   getOgHome,
   getOgList,
   getOgPoll,
@@ -13,7 +13,6 @@ import { z } from "zod";
 export const ogRouter = Router();
 
 const RENDER_WIDTH = 2000;
-const CACHE_CONTROL = "public, max-age=300, s-maxage=600";
 const OG_ORDER_VALUES = [
   "newest",
   "oldest",
@@ -23,6 +22,19 @@ const OG_ORDER_VALUES = [
 
 const emptyToUndefined = (value: unknown) =>
   value === "" || value === undefined ? undefined : value;
+
+const OgVersionValueModel = z.preprocess(
+  emptyToUndefined,
+  z
+    .string()
+    .regex(
+      /^[A-Za-z0-9_-]{1,64}$/,
+      "v must be 1-64 letters, digits, underscores, or hyphens",
+    )
+    .optional(),
+);
+
+const OgVersionQueryModel = z.object({ v: OgVersionValueModel });
 
 const OgPollIdParamModel = z.object({
   id: z.coerce.number().int().positive(),
@@ -47,7 +59,10 @@ const OgTagQueryModel = z.preprocess(
     .optional(),
 );
 
-const OgTagOrderQueryModel = z.object({ order: OgOrderQueryModel });
+const OgTagOrderQueryModel = z.object({
+  order: OgOrderQueryModel,
+  v: OgVersionValueModel,
+});
 
 const OgSearchQueryModel = z
   .object({
@@ -57,6 +72,7 @@ const OgSearchQueryModel = z
     ),
     tag: OgTagQueryModel,
     order: OgOrderQueryModel,
+    v: OgVersionValueModel,
   })
   .refine(
     (data) =>
@@ -112,8 +128,21 @@ async function parseOgSearchQuery(query: unknown): Promise<OgSearchQuery> {
   return result.data;
 }
 
-function sendOgPng(res: Response, rendered: RenderedPng): void {
-  res.set("Cache-Control", CACHE_CONTROL);
+async function parseOgVersion(query: unknown): Promise<void> {
+  const result = await OgVersionQueryModel.safeParseAsync(query);
+  if (!result.success) {
+    throw new BadRequestError(
+      "Invalid OG version parameter",
+      result.error.issues,
+    );
+  }
+}
+
+function sendOgPng(res: Response, rendered: OgRenderResult): void {
+  res.set(
+    "Cache-Control",
+    `public, max-age=${rendered.cacheTtlSeconds}, s-maxage=${rendered.cacheTtlSeconds}`,
+  );
   res.set("X-Render-Ms", String(Math.round(rendered.renderMs)));
   res.set("X-Final-Width", String(rendered.width));
   res.set("X-Final-Height", String(rendered.height));
@@ -122,6 +151,7 @@ function sendOgPng(res: Response, rendered: RenderedPng): void {
 }
 
 ogRouter.get("/poll/:id.png", async (req, res) => {
+  await parseOgVersion(req.query);
   const id = await parseOgPollId(req.params);
   const poll = await getOgPoll(id);
   if (poll === null) {
@@ -149,7 +179,8 @@ ogRouter.get("/tag/:tagId.png", async (req, res) => {
   sendOgPng(res, await renderOg("tag", list, RENDER_WIDTH));
 });
 
-ogRouter.get("/home.png", async (_req, res) => {
+ogRouter.get("/home.png", async (req, res) => {
+  await parseOgVersion(req.query);
   const home = await getOgHome();
   const rendered =
     home === null

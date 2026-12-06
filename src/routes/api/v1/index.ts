@@ -7,7 +7,6 @@ import { authRouter } from "./auth";
 import { discordRouter } from "./discord";
 import { healthRouter } from "./health";
 import { botRouter } from "./bot";
-import { ogRouter } from "./og";
 
 export const apiV1Router = Router();
 
@@ -18,4 +17,3 @@ apiV1Router.use("/auth", authRouter);
 apiV1Router.use("/discord", discordRouter);
 apiV1Router.use("/bot", botRouter);
 apiV1Router.use("/health", healthRouter);
-apiV1Router.use("/og", ogRouter);
