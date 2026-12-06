@@ -25,6 +25,9 @@ async function rasterizeLogo(): Promise<Buffer> {
 let logoRaster: Promise<Buffer> | null = null;
 
 export async function getLogoRaster(): Promise<Buffer> {
-  logoRaster ??= rasterizeLogo();
+  logoRaster ??= rasterizeLogo().catch((err) => {
+    logoRaster = null;
+    throw err;
+  });
   return logoRaster;
 }
