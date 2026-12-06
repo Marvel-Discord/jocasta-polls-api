@@ -15,7 +15,7 @@ export interface RenderedPng {
   renderMs: number;
 }
 
-const BASE_WIDTH = 1200;
+export const BASE_WIDTH = 1200;
 const PROBE_HEIGHT = 1500;
 const CROP_PAD = 36;
 const MIN_HEIGHT_DEFAULT = 630;

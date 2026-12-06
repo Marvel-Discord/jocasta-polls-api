@@ -1,6 +1,6 @@
 import type { ArtworkSlot } from "@/og/artwork";
 import { getLogoRaster } from "@/og/logo";
-import type { SatoriElement } from "@/og/render";
+import { BASE_WIDTH, type SatoriElement } from "@/og/render";
 
 export interface OgPollInput {
   id: number;
@@ -56,6 +56,10 @@ const ORDER_LABELS: Record<OgListInput["order"], string> = {
   most_votes: "most votes first",
   least_votes: "least votes first",
 };
+
+export function cardContentWidth(width: number): number {
+  return width - 2 * (OUTER_PAD + CARD_PAD) * (width / BASE_WIDTH);
+}
 
 const logoBuffer = await getLogoRaster().catch(() => null);
 const logoSrc = logoBuffer

@@ -755,6 +755,10 @@ async function voteFindMany(args: MockArgs = {}): Promise<Row[]> {
   );
 }
 
+async function voteCount(args: MockArgs = {}): Promise<number> {
+  return FIXTURE_VOTES.filter((vote) => matchVote(vote, args.where)).length;
+}
+
 async function voteCreate(args: MockArgs): Promise<Row> {
   const data = args.data;
   if (
@@ -1047,6 +1051,7 @@ export function createFixturePrisma() {
       groupBy: voteGroupBy,
       findFirst: voteFindFirst,
       findMany: voteFindMany,
+      count: voteCount,
       create: voteCreate,
       update: voteUpdate,
       deleteMany: voteDeleteMany,
