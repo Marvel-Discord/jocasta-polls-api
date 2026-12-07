@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 
-import { Resvg } from "@resvg/resvg-js";
+import { type RenderedImage, Resvg } from "@resvg/resvg-js";
 import satori, { type Font } from "satori";
 import sharp from "sharp";
 
@@ -21,23 +21,32 @@ const CROP_PAD = 36;
 const MIN_HEIGHT_DEFAULT = 630;
 const ALPHA_SCAN_THRESHOLD = 10;
 
-async function trimPng(
-  png: Buffer,
-  width: number,
-  probeHeight: number,
+/* resvg emits premultiplied RGBA (RGB already scaled by A/255); PNG stores straight alpha. */
+function unpremultiplyInPlace(rgba: Buffer): void {
+  for (let i = 0; i < rgba.length; i += 4) {
+    const a = rgba[i + 3];
+    if (a > 0 && a < 255) {
+      rgba[i] = Math.round((rgba[i] * 255) / a);
+      rgba[i + 1] = Math.round((rgba[i + 1] * 255) / a);
+      rgba[i + 2] = Math.round((rgba[i + 2] * 255) / a);
+    }
+  }
+}
+
+async function trimPixels(
+  rendered: RenderedImage,
   f: number,
   minHeight: number,
 ): Promise<{ png: Buffer; height: number }> {
-  const { data, info } = await sharp(png)
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const ch = info.channels;
+  const width = rendered.width;
+  const probeHeight = rendered.height;
+  const rgba = Buffer.from(rendered.pixels);
+  unpremultiplyInPlace(rgba);
   let last = -1;
   scan: for (let y = probeHeight - 1; y >= 0; y--) {
-    const base = y * width * ch;
+    const base = y * width * 4;
     for (let x = 0; x < width; x++) {
-      const i = base + x * ch;
-      if (ch >= 4 ? data[i + 3] > ALPHA_SCAN_THRESHOLD : true) {
+      if (rgba[base + x * 4 + 3] > ALPHA_SCAN_THRESHOLD) {
         last = y;
         break scan;
       }
@@ -46,18 +55,18 @@ async function trimPng(
   const pad = Math.round(CROP_PAD * f);
   const minH = Math.round(minHeight * f);
   const cropH = Math.max(1, Math.min(probeHeight, last + 1 + pad));
-  let h = cropH;
-  if (cropH >= probeHeight && h >= minH) return { png, height: h };
-  let out = sharp(png);
-  if (cropH < probeHeight)
-    out = out.extract({ left: 0, top: 0, width, height: cropH });
-  if (h < minH) {
-    out = out
-      .ensureAlpha()
-      .extend({ bottom: minH - h, background: { r: 0, g: 0, b: 0, alpha: 0 } });
-    h = minH;
+  if (cropH >= probeHeight && cropH >= minH) {
+    return { png: Buffer.from(rendered.asPng()), height: cropH };
   }
-  return { png: await out.png().toBuffer(), height: h };
+  const height = Math.max(cropH, minH);
+  const out = Buffer.alloc(height * width * 4);
+  rgba.copy(out, 0, 0, cropH * width * 4);
+  const png = await sharp(out, {
+    raw: { width, height, channels: 4 },
+  })
+    .png()
+    .toBuffer();
+  return { png, height };
 }
 
 export async function renderElement(
@@ -74,9 +83,9 @@ export async function renderElement(
     height: probeHeight,
     fonts: getSatoriFonts() as Font[],
   });
-  const png0 = Buffer.from(
-    new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng(),
-  );
-  const { png, height } = await trimPng(png0, width, probeHeight, f, minHeight);
+  const rendered = new Resvg(svg, {
+    fitTo: { mode: "width", value: width },
+  }).render();
+  const { png, height } = await trimPixels(rendered, f, minHeight);
   return { png, width, height, renderMs: performance.now() - t0 };
 }
