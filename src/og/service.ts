@@ -1,5 +1,6 @@
 import { prisma } from "@/client";
 import config from "@/config";
+import { moduleLogger } from "@/logger";
 import { prepareArtwork } from "@/og/artwork";
 import {
   type OgHomeInput,
@@ -49,6 +50,11 @@ const TWO_HOURS_MS = 2 * 3600 * 1000;
 const ONE_DAY_MS = 24 * 3600 * 1000;
 const ONE_WEEK_MS = 7 * 24 * 3600 * 1000;
 const HOME_TTL_CAP_SECONDS = 43200;
+
+const logger = moduleLogger("og");
+
+/** The single pixel width the OG routes serve cards at. */
+export const OG_RENDER_WIDTH = 2000;
 
 const ORDER_MAP: Record<OgOrder, { order: OrderType; orderDir: OrderDir }> = {
   newest: { order: OrderType.Time, orderDir: OrderDir.Desc },
@@ -283,4 +289,20 @@ export async function renderOg(
   );
   const rendered = await renderOgCached(kind, input, width);
   return { ...rendered, cacheTtlSeconds };
+}
+
+/**
+ * Fire-and-forget cache pre-warm after a poll write: renders the poll
+ * card and the home graphic so the next OG fetch is a cache hit.
+ * Failures are logged here and never reach the write path.
+ */
+export function warmOg(pollId: number): void {
+  void (async () => {
+    const poll = await getOgPoll(pollId);
+    if (poll !== null) await renderOg("poll", poll, OG_RENDER_WIDTH);
+    const home = await getOgHome();
+    if (home !== null) await renderOg("home", home, OG_RENDER_WIDTH);
+  })().catch((err) => {
+    logger.warn({ err, pollId }, "OG pre-warm render failed");
+  });
 }

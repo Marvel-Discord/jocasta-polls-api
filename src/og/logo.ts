@@ -1,31 +1,14 @@
 import { readFile } from "node:fs/promises";
 
-import sharp from "sharp";
-
-const LOGO_SIZE = 128;
-const LOGO_RADIUS = Math.round(LOGO_SIZE / 6);
-
-async function rasterizeLogo(): Promise<Buffer> {
-  const svgBuf = await readFile(
-    new URL("../assets/og/logo.svg", import.meta.url),
-  );
-  const rendered = await sharp(svgBuf, { unlimited: true })
-    .resize(LOGO_SIZE, LOGO_SIZE)
-    .png()
-    .toBuffer();
-  const mask = Buffer.from(
-    `<svg width="${LOGO_SIZE}" height="${LOGO_SIZE}"><rect width="${LOGO_SIZE}" height="${LOGO_SIZE}" rx="${LOGO_RADIUS}" ry="${LOGO_RADIUS}" fill="#fff"/></svg>`,
-  );
-  return sharp(rendered)
-    .composite([{ input: mask, blend: "dest-in" }])
-    .png()
-    .toBuffer();
-}
+// logo-128.png is the committed 128px raster of logo.svg (rounded corners
+// baked in); regenerate it from the SVG only if the logo design changes.
 
 let logoRaster: Promise<Buffer> | null = null;
 
 export async function getLogoRaster(): Promise<Buffer> {
-  logoRaster ??= rasterizeLogo().catch((err) => {
+  logoRaster ??= readFile(
+    new URL("../assets/og/logo-128.png", import.meta.url),
+  ).catch((err) => {
     logoRaster = null;
     throw err;
   });

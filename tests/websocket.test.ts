@@ -21,10 +21,18 @@ import WebSocket from "ws";
 import type { RawData, WebSocket as WsClient } from "ws";
 
 const invalidateOgMock = vi.hoisted(() => vi.fn());
+const warmOgMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/og/renderCache", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/og/renderCache")>();
   return { ...actual, invalidateOg: invalidateOgMock };
+});
+
+// updatePolls pre-warms the OG cache fire-and-forget; stub it so these
+// tests stay fast (its behavior has its own tests in ogService.test.ts).
+vi.mock("@/og/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/og/service")>();
+  return { ...actual, warmOg: warmOgMock };
 });
 
 import { createApp } from "@/app";

@@ -10,7 +10,9 @@ import {
   getOgPoll,
   invalidateOg,
   ogCacheTtlSeconds,
+  OG_RENDER_WIDTH,
   renderOg,
+  warmOg,
 } from "@/og/service";
 import { FIXTURE_POLLS, type FixturePoll } from "./fixtures";
 
@@ -463,5 +465,36 @@ describe("invalidateOg", () => {
     const again = await renderOg("poll", pollInput(402), RENDER_WIDTH);
 
     expect(again.png).toBe(first.png);
+  });
+});
+
+describe("warmOg", () => {
+  afterEach(() => {
+    renderHook.fn = null;
+    invalidateOg();
+  });
+
+  it("pre-renders the poll card and home graphic at the served width", async () => {
+    const widths: number[] = [];
+    renderHook.fn = async (width) => {
+      widths.push(width);
+      return { png: Buffer.alloc(8), width, height: 315, renderMs: 1 };
+    };
+
+    warmOg(1); // fixture poll 1 is published
+    await vi.waitFor(() =>
+      expect(widths).toEqual([OG_RENDER_WIDTH, OG_RENDER_WIDTH]),
+    );
+  });
+
+  it("swallows render errors instead of throwing into the write path", async () => {
+    renderHook.fn = async () => {
+      throw new Error("render boom");
+    };
+
+    expect(() => warmOg(1)).not.toThrow();
+    // Let the background chain settle: if warmOg leaked the rejection,
+    // vitest would fail the run with an unhandled error.
+    await new Promise((resolve) => setTimeout(resolve, 25));
   });
 });

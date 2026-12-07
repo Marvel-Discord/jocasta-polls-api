@@ -1,5 +1,6 @@
 import { BadRequestError, NotFoundError } from "@/errors";
 import {
+  OG_RENDER_WIDTH,
   type OgOrder,
   type OgRenderResult,
   getOgHome,
@@ -11,8 +12,6 @@ import { type Response, Router } from "express";
 import { z } from "zod";
 
 export const ogRouter = Router();
-
-const RENDER_WIDTH = 2000;
 const OG_ORDER_VALUES = [
   "newest",
   "oldest",
@@ -157,7 +156,7 @@ ogRouter.get("/poll/:id.png", async (req, res) => {
   if (poll === null) {
     throw new NotFoundError(`Poll with id ${id} not found`);
   }
-  sendOgPng(res, await renderOg("poll", poll, RENDER_WIDTH));
+  sendOgPng(res, await renderOg("poll", poll, OG_RENDER_WIDTH));
 });
 
 ogRouter.get("/search.png", async (req, res) => {
@@ -166,7 +165,7 @@ ogRouter.get("/search.png", async (req, res) => {
   if (list === null) {
     throw new NotFoundError("No OG search results");
   }
-  sendOgPng(res, await renderOg("search", list, RENDER_WIDTH));
+  sendOgPng(res, await renderOg("search", list, OG_RENDER_WIDTH));
 });
 
 ogRouter.get("/tag/:tagId.png", async (req, res) => {
@@ -176,7 +175,7 @@ ogRouter.get("/tag/:tagId.png", async (req, res) => {
   if (list === null) {
     throw new NotFoundError(`Tag with id ${tagId} not found`);
   }
-  sendOgPng(res, await renderOg("tag", list, RENDER_WIDTH));
+  sendOgPng(res, await renderOg("tag", list, OG_RENDER_WIDTH));
 });
 
 ogRouter.get("/home.png", async (req, res) => {
@@ -184,7 +183,7 @@ ogRouter.get("/home.png", async (req, res) => {
   const home = await getOgHome();
   const rendered =
     home === null
-      ? await renderOg("brand", null, RENDER_WIDTH)
-      : await renderOg("home", home, RENDER_WIDTH);
+      ? await renderOg("brand", null, OG_RENDER_WIDTH)
+      : await renderOg("home", home, OG_RENDER_WIDTH);
   sendOgPng(res, rendered);
 });

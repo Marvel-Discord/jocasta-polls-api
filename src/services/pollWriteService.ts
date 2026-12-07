@@ -3,6 +3,7 @@ import { prisma } from "@/client";
 import { ApiError, BadRequestError, NotFoundError } from "@/errors";
 import { moduleLogger } from "@/logger";
 import { invalidateOg } from "@/og/renderCache";
+import { warmOg } from "@/og/service";
 import { Prisma } from "@/generated/prisma/client";
 import { getPollsFromList } from "@/services/pollReadService";
 import {
@@ -274,6 +275,7 @@ export async function updatePolls(
   );
   updatedPolls.forEach((poll) => emitBotEvent("polls", "update", poll.id));
   invalidateOg();
+  for (const poll of updatedPolls) warmOg(poll.id);
   logger.info(
     `Updated ${updatedPolls.length} polls: ${updatedPolls
       .map((p) => `"${p.question}"`)
