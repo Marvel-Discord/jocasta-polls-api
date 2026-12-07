@@ -171,7 +171,7 @@ describe("og poll card builder", () => {
     const serialized = tree(buildPollCardElement(poll(), F));
     expect(serialized).toContain('"border":"3px solid #161618"');
     expect(serialized).toContain('"background":"#2b2c2f"');
-    expect(serialized).toContain('"borderRadius":8');
+    expect(serialized).toContain('"borderRadius":28');
     expect(serialized).toContain('"padding":12');
     expect(serialized).not.toContain("boxShadow");
     expect(serialized).toContain('"fontSize":21');
