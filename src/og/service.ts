@@ -13,13 +13,8 @@ import {
   buildPollCardElement,
   cardContentWidth,
 } from "@/og/cards";
-import { BASE_WIDTH, type RenderedPng, renderElement } from "@/og/render";
-import {
-  currentGeneration,
-  pngGet,
-  pngInflight,
-  pngSet,
-} from "@/og/renderCache";
+import { BASE_WIDTH, type RenderedImage, renderElement } from "@/og/render";
+import { currentGeneration, ogGet, ogInflight, ogSet } from "@/og/renderCache";
 import { getPolls } from "@/services/pollReadService";
 import { computePublished } from "@/services/pollSerializer";
 import { getTagById } from "@/services/tagService";
@@ -27,7 +22,7 @@ import { OrderDir, OrderType, type Poll, type Tag } from "@/types";
 
 export type OgOrder = OgListInput["order"];
 export type OgRenderInput = OgPollInput | OgListInput | OgHomeInput;
-export type OgRenderResult = RenderedPng & { cacheTtlSeconds: number };
+export type OgRenderResult = RenderedImage & { cacheTtlSeconds: number };
 export type OgKind = "poll" | "search" | "tag" | "home" | "brand";
 
 export type {
@@ -225,7 +220,7 @@ async function renderOgUncached(
   kind: OgKind,
   input: OgRenderInput | null,
   width: number,
-): Promise<RenderedPng> {
+): Promise<RenderedImage> {
   const f = width / BASE_WIDTH;
   if (kind === "poll") {
     const poll = input as OgPollInput;
@@ -259,22 +254,22 @@ async function renderOgCached(
   kind: OgKind,
   input: OgRenderInput | null,
   width: number,
-): Promise<RenderedPng> {
+): Promise<RenderedImage> {
   const key = ogCacheKey(kind, input, width);
-  const hit = pngGet(key);
+  const hit = ogGet(key);
   if (hit !== null) return hit;
   const gen = currentGeneration();
   const inflightKey = `${key}:g${gen}`;
-  const pending = pngInflight.get(inflightKey);
+  const pending = ogInflight.get(inflightKey);
   if (pending !== undefined) return pending;
   const rendering = renderOgUncached(kind, input, width);
-  pngInflight.set(inflightKey, rendering);
+  ogInflight.set(inflightKey, rendering);
   try {
     const rendered = await rendering;
-    if (gen === currentGeneration()) pngSet(key, rendered);
+    if (gen === currentGeneration()) ogSet(key, rendered);
     return rendered;
   } finally {
-    pngInflight.delete(inflightKey);
+    ogInflight.delete(inflightKey);
   }
 }
 

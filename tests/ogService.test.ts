@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { RenderedPng, SatoriElement } from "@/og/render";
+import type { RenderedImage, SatoriElement } from "@/og/render";
 import {
   type OgHomeInput,
   type OgListInput,
@@ -16,11 +16,11 @@ import {
 } from "@/og/service";
 import { FIXTURE_POLLS, type FixturePoll } from "./fixtures";
 
-// Controllable renderElement passthrough: tests that need to pin PNG
-// sizes or render timing set renderHook.fn; everything else renders for
+// Controllable renderElement passthrough: tests that need to pin rendered
+// image sizes or render timing set renderHook.fn; everything else renders for
 // real through the actual implementation.
 const renderHook = vi.hoisted(() => ({
-  fn: null as null | ((width: number) => Promise<RenderedPng>),
+  fn: null as null | ((width: number) => Promise<RenderedImage>),
 }));
 
 vi.mock("@/og/render", async (importOriginal) => {
@@ -40,7 +40,10 @@ vi.mock("@/og/render", async (importOriginal) => {
 
 const RENDER_WIDTH = 600;
 const POLL_MIN_HEIGHT = 315;
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+function expectWebpHeader(image: Buffer): void {
+  expect(image.subarray(0, 4).toString("latin1")).toBe("RIFF");
+  expect(image.subarray(8, 12).toString("latin1")).toBe("WEBP");
+}
 
 const PRISTINE_POLLS: FixturePoll[] = FIXTURE_POLLS.map((poll) => ({
   ...poll,
@@ -172,7 +175,7 @@ describe("renderOg", () => {
     const rendered = await renderOg("poll", pollInput(101), RENDER_WIDTH);
     expect(rendered.width).toBe(RENDER_WIDTH);
     expect(rendered.height).toBeGreaterThanOrEqual(POLL_MIN_HEIGHT);
-    expect(rendered.png.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+    expectWebpHeader(rendered.image);
   });
 
   it("renders list, home, and brand cards without the height floor", async () => {
@@ -200,10 +203,10 @@ describe("renderOg", () => {
     expect(brandRendered.height).toBeGreaterThan(0);
   });
 
-  it("returns the identical rendered PNG for a repeated key", async () => {
+  it("returns the identical rendered image for a repeated key", async () => {
     const first = await renderOg("poll", pollInput(102), RENDER_WIDTH);
     const second = await renderOg("poll", pollInput(102), RENDER_WIDTH);
-    expect(second.png).toBe(first.png);
+    expect(second.image).toBe(first.image);
   });
 
   it("dedupes concurrent renders for the same key", async () => {
@@ -211,13 +214,13 @@ describe("renderOg", () => {
       renderOg("poll", pollInput(103), RENDER_WIDTH),
       renderOg("poll", pollInput(103), RENDER_WIDTH),
     ]);
-    expect(a.png).toBe(b.png);
+    expect(a.image).toBe(b.image);
   });
 
   it("renders distinct keys independently", async () => {
     const a = await renderOg("poll", pollInput(104), RENDER_WIDTH);
     const b = await renderOg("poll", pollInput(105), RENDER_WIDTH);
-    expect(b.png).not.toBe(a.png);
+    expect(b.image).not.toBe(a.image);
   });
 });
 
@@ -288,7 +291,7 @@ describe("renderOg cache TTL selection", () => {
 
   beforeEach(() => {
     renderHook.fn = async (width) => ({
-      png: Buffer.alloc(8),
+      image: Buffer.alloc(8),
       width,
       height: 100,
       renderMs: 0,
@@ -329,7 +332,7 @@ describe("renderOg cache TTL selection", () => {
     };
     const aged = await renderOg("poll", agedInput, RENDER_WIDTH);
     expect(aged.cacheTtlSeconds).toBe(86400);
-    expect(aged.png).toBe(fresh.png);
+    expect(aged.image).toBe(fresh.image);
   });
 
   it("tiers list cards by the minimum age across entries", async () => {
@@ -424,12 +427,12 @@ describe("invalidateOg", () => {
   it("re-renders a previously cached key after invalidation", async () => {
     const first = await renderOg("poll", pollInput(201), RENDER_WIDTH);
     const cached = await renderOg("poll", pollInput(201), RENDER_WIDTH);
-    expect(cached.png).toBe(first.png);
+    expect(cached.image).toBe(first.image);
 
     invalidateOg();
 
     const reRendered = await renderOg("poll", pollInput(201), RENDER_WIDTH);
-    expect(reRendered.png).not.toBe(first.png);
+    expect(reRendered.image).not.toBe(first.image);
   });
 
   it("does not join a stale in-flight render and never caches its result", async () => {
@@ -438,14 +441,14 @@ describe("invalidateOg", () => {
     const fresh = await renderOg("poll", pollInput(301), RENDER_WIDTH);
     const staleResult = await stale;
 
-    expect(fresh.png).not.toBe(staleResult.png);
+    expect(fresh.image).not.toBe(staleResult.image);
     const cached = await renderOg("poll", pollInput(301), RENDER_WIDTH);
-    expect(cached.png).toBe(fresh.png);
+    expect(cached.image).toBe(fresh.image);
   });
 
   it("resets byte accounting so post-flush entries stay cached", async () => {
     renderHook.fn = async (width) => ({
-      png: Buffer.allocUnsafe(70 * 1024 * 1024),
+      image: Buffer.allocUnsafe(70 * 1024 * 1024),
       width,
       height: 315,
       renderMs: 0,
@@ -455,7 +458,7 @@ describe("invalidateOg", () => {
     invalidateOg();
 
     renderHook.fn = async (width) => ({
-      png: Buffer.alloc(1024),
+      image: Buffer.alloc(1024),
       width,
       height: 315,
       renderMs: 0,
@@ -464,7 +467,7 @@ describe("invalidateOg", () => {
     await renderOg("poll", pollInput(403), RENDER_WIDTH);
     const again = await renderOg("poll", pollInput(402), RENDER_WIDTH);
 
-    expect(again.png).toBe(first.png);
+    expect(again.image).toBe(first.image);
   });
 });
 
@@ -478,7 +481,7 @@ describe("warmOg", () => {
     const widths: number[] = [];
     renderHook.fn = async (width) => {
       widths.push(width);
-      return { png: Buffer.alloc(8), width, height: 315, renderMs: 1 };
+      return { image: Buffer.alloc(8), width, height: 315, renderMs: 1 };
     };
 
     warmOg(1); // fixture poll 1 is published

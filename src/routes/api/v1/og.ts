@@ -137,7 +137,7 @@ async function parseOgVersion(query: unknown): Promise<void> {
   }
 }
 
-function sendOgPng(res: Response, rendered: OgRenderResult): void {
+function sendOgImage(res: Response, rendered: OgRenderResult): void {
   res.set(
     "Cache-Control",
     `public, max-age=${rendered.cacheTtlSeconds}, s-maxage=${rendered.cacheTtlSeconds}`,
@@ -145,45 +145,45 @@ function sendOgPng(res: Response, rendered: OgRenderResult): void {
   res.set("X-Render-Ms", String(Math.round(rendered.renderMs)));
   res.set("X-Final-Width", String(rendered.width));
   res.set("X-Final-Height", String(rendered.height));
-  res.type("png");
-  res.status(200).send(rendered.png);
+  res.type("webp");
+  res.status(200).send(rendered.image);
 }
 
-ogRouter.get("/poll/:id.png", async (req, res) => {
+ogRouter.get("/poll/:id.webp", async (req, res) => {
   await parseOgVersion(req.query);
   const id = await parseOgPollId(req.params);
   const poll = await getOgPoll(id);
   if (poll === null) {
     throw new NotFoundError(`Poll with id ${id} not found`);
   }
-  sendOgPng(res, await renderOg("poll", poll, OG_RENDER_WIDTH));
+  sendOgImage(res, await renderOg("poll", poll, OG_RENDER_WIDTH));
 });
 
-ogRouter.get("/search.png", async (req, res) => {
+ogRouter.get("/search.webp", async (req, res) => {
   const { search, tag, order } = await parseOgSearchQuery(req.query);
   const list = await getOgList({ search, tag, order });
   if (list === null) {
     throw new NotFoundError("No OG search results");
   }
-  sendOgPng(res, await renderOg("search", list, OG_RENDER_WIDTH));
+  sendOgImage(res, await renderOg("search", list, OG_RENDER_WIDTH));
 });
 
-ogRouter.get("/tag/:tagId.png", async (req, res) => {
+ogRouter.get("/tag/:tagId.webp", async (req, res) => {
   const tagId = await parseOgTagId(req.params);
   const order = await parseOgOrder(req.query);
   const list = await getOgList({ tag: tagId, order });
   if (list === null) {
     throw new NotFoundError(`Tag with id ${tagId} not found`);
   }
-  sendOgPng(res, await renderOg("tag", list, OG_RENDER_WIDTH));
+  sendOgImage(res, await renderOg("tag", list, OG_RENDER_WIDTH));
 });
 
-ogRouter.get("/home.png", async (req, res) => {
+ogRouter.get("/home.webp", async (req, res) => {
   await parseOgVersion(req.query);
   const home = await getOgHome();
   const rendered =
     home === null
       ? await renderOg("brand", null, OG_RENDER_WIDTH)
       : await renderOg("home", home, OG_RENDER_WIDTH);
-  sendOgPng(res, rendered);
+  sendOgImage(res, rendered);
 });

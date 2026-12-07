@@ -78,18 +78,20 @@ function imageElement(
   };
 }
 
-async function decodedDims(png: Buffer) {
-  const meta = await sharp(png).metadata();
+async function decodedDims(image: Buffer) {
+  const meta = await sharp(image).metadata();
   return { width: meta.width, height: meta.height };
 }
 
-async function pixelReader(png: Buffer) {
-  const { data, info } = await sharp(png)
+async function pixelReader(image: Buffer) {
+  const { data, info } = await sharp(image)
     .raw()
     .toBuffer({ resolveWithObject: true });
   return (x: number, y: number) => {
-    const i = (y * info.width + x) * 4;
-    return [data[i], data[i + 1], data[i + 2], data[i + 3]] as const;
+    const i = (y * info.width + x) * info.channels;
+    // vips drops a fully-opaque alpha plane; report synthesized opaque alpha then
+    const alpha = info.channels === 4 ? data[i + 3] : 255;
+    return [data[i], data[i + 1], data[i + 2], alpha] as const;
   };
 }
 
@@ -248,12 +250,19 @@ describe("og probe-and-crop render engine", () => {
     });
     expect(result.width).toBe(1000);
     expect(result.height).toBe(430);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1000,
       height: 430,
     });
     expect(Number.isFinite(result.renderMs)).toBe(true);
     expect(result.renderMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("renders the same element to byte-identical WebP twice", async () => {
+    const el = solidElement(1000, 400);
+    const first = await renderElement(el, 1000, { minHeight: 0 });
+    const second = await renderElement(el, 1000, { minHeight: 0 });
+    expect(first.image.equals(second.image)).toBe(true);
   });
 
   it("alpha scan trims transparent rows below embedded image content", async () => {
@@ -262,11 +271,11 @@ describe("og probe-and-crop render engine", () => {
       minHeight: 0,
     });
     expect(result.height).toBe(230);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1000,
       height: 230,
     });
-    const px = await pixelReader(result.png);
+    const px = await pixelReader(result.image);
     expect(px(500, 10)[3]).toBe(255);
     expect(px(500, 10)[0]).toBeGreaterThan(px(500, 10)[1]);
     expect(px(500, 220)[3]).toBe(0);
@@ -276,11 +285,11 @@ describe("og probe-and-crop render engine", () => {
     const result = await renderElement(solidElement(1200, 1500), 1200);
     expect(result.width).toBe(1200);
     expect(result.height).toBe(1500);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1200,
       height: 1500,
     });
-    const px = await pixelReader(result.png);
+    const px = await pixelReader(result.image);
     expect(px(600, 1499)[3]).toBe(255);
   });
 
@@ -289,11 +298,11 @@ describe("og probe-and-crop render engine", () => {
       minHeight: 500,
     });
     expect(result.height).toBe(500);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1200,
       height: 500,
     });
-    const px = await pixelReader(result.png);
+    const px = await pixelReader(result.image);
     expect(px(600, 100)[3]).toBe(255);
     expect(px(600, 480)[3]).toBe(0);
   });
@@ -301,11 +310,11 @@ describe("og probe-and-crop render engine", () => {
   it("default min-height floor is 630 base units", async () => {
     const result = await renderElement(solidElement(1200, 200), 1200);
     expect(result.height).toBe(630);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1200,
       height: 630,
     });
-    const px = await pixelReader(result.png);
+    const px = await pixelReader(result.image);
     expect(px(600, 500)[3]).toBe(0);
   });
 
@@ -314,7 +323,7 @@ describe("og probe-and-crop render engine", () => {
       minHeight: 500,
     });
     expect(result.height).toBe(250);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 600,
       height: 250,
     });
@@ -325,11 +334,11 @@ describe("og probe-and-crop render engine", () => {
       minHeight: 630,
     });
     expect(result.height).toBe(836);
-    await expect(decodedDims(result.png)).resolves.toEqual({
+    await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1200,
       height: 836,
     });
-    const px = await pixelReader(result.png);
+    const px = await pixelReader(result.image);
     expect(px(600, 799)[3]).toBe(255);
     expect(px(600, 835)[3]).toBe(0);
   });
