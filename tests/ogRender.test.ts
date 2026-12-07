@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { getSatoriFonts } from "@/og/fonts";
-import { getLogoRaster } from "@/og/logo";
+import { getLogoSrc } from "@/og/logo";
 import { prepareArtwork } from "@/og/artwork";
 import { renderElement, type SatoriElement } from "@/og/render";
 
@@ -109,18 +109,28 @@ describe("og assets", () => {
     for (const f of fonts) expect(f.data.length).toBeGreaterThan(50000);
   });
 
-  it("logo raster has transparent corners and red body", async () => {
-    const png = await getLogoRaster();
+  it("logo mark rasterizes recoloured with transparent M cutouts", async () => {
+    const src = await getLogoSrc("#ff7f00");
+    expect(src.startsWith("data:image/png;base64,")).toBe(true);
+    const png = Buffer.from(src.slice(src.indexOf(",") + 1), "base64");
     const { data, info } = await sharp(png)
       .raw()
       .toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height]).toEqual([160, 160]);
     const px = (x: number, y: number) => {
       const i = (y * info.width + x) * 4;
       return [data[i], data[i + 1], data[i + 2], data[i + 3]];
     };
+    expect(px(20, 20)).toEqual([255, 127, 0, 255]); // body left of the M
+    expect(px(127, 80)).toEqual([255, 127, 0, 255]); // body right of the M
+    expect(px(53, 47)[3]).toBe(0); // M left stroke cutout
+    expect(px(107, 47)[3]).toBe(0); // M right stroke cutout
+    expect(px(80, 47)).toEqual([255, 127, 0, 255]); // notch between strokes
+    expect(px(155, 155)).toEqual([255, 127, 0, 255]); // corner accent
+    expect(px(159, 159)[3]).toBe(0); // beyond the accent's corner arc
     expect(px(1, 1)[3]).toBe(0); // corner alpha 0
-    expect(px(64, 64)[3]).toBeGreaterThan(200); // center opaque
-    expect(px(64, 64)[0]).toBeGreaterThan(120); // red-dominant
+    expect(px(158, 1)[3]).toBe(0);
+    expect(px(1, 158)[3]).toBe(0);
   });
 });
 

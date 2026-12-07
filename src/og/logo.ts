@@ -1,16 +1,28 @@
 import { readFile } from "node:fs/promises";
 
-// logo-128.png is the committed 128px raster of logo.svg (rounded corners
-// baked in); regenerate it from the SVG only if the logo design changes.
+import sharp from "sharp";
 
-let logoRaster: Promise<Buffer> | null = null;
+// logo-icon.svg is the icon-only vector mark (pure paths, fill="white"). It is
+// recoloured to the hex of the card text it sits next to and rasterized to a
+// PNG data URL, memoized per colour. 160px is > 2x the largest displayed mark
+// box (40*f = 67px at the 2000px render width) so it stays crisp.
+const RASTER_SIZE = 160;
 
-export async function getLogoRaster(): Promise<Buffer> {
-  logoRaster ??= readFile(
-    new URL("../assets/og/logo-128.png", import.meta.url),
-  ).catch((err) => {
-    logoRaster = null;
-    throw err;
-  });
-  return logoRaster;
+const srcByColour = new Map<string, string>();
+
+export async function getLogoSrc(colour: string): Promise<string> {
+  const cached = srcByColour.get(colour);
+  if (cached) return cached;
+  const svg = await readFile(
+    new URL("../assets/og/logo-icon.svg", import.meta.url),
+    "utf8",
+  );
+  const recoloured = svg.replaceAll('fill="white"', `fill="${colour}"`);
+  const png = await sharp(Buffer.from(recoloured))
+    .resize(RASTER_SIZE, RASTER_SIZE)
+    .png()
+    .toBuffer();
+  const src = `data:image/png;base64,${png.toString("base64")}`;
+  srcByColour.set(colour, src);
+  return src;
 }

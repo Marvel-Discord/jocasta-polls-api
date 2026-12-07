@@ -1,5 +1,5 @@
 import type { ArtworkSlot } from "@/og/artwork";
-import { getLogoRaster } from "@/og/logo";
+import { getLogoSrc } from "@/og/logo";
 import { BASE_WIDTH, type SatoriElement } from "@/og/render";
 
 export interface OgPollInput {
@@ -68,10 +68,11 @@ export function cardContentWidth(width: number): number {
   return width - 2 * (OUTLINE_WIDTH + CARD_PAD) * (width / BASE_WIDTH);
 }
 
-const logoBuffer = await getLogoRaster().catch(() => null);
-const logoSrc = logoBuffer
-  ? `data:image/png;base64,${logoBuffer.toString("base64")}`
-  : null;
+// Each mark is recoloured to the exact constant of the text it renders next
+// to (META beside BRAND_TEXT, BODY beside the home header wordmark), so the
+// logo colour can never drift from the neighbouring text.
+const brandLogoSrc = await getLogoSrc(META).catch(() => null);
+const homeLogoSrc = await getLogoSrc(BODY).catch(() => null);
 
 function truncate(s: string, max: number): string {
   const t = String(s ?? "");
@@ -202,8 +203,8 @@ function brandGroup(f: number): SatoriElement {
       lineHeight: 1.2,
     }),
   ];
-  if (logoSrc) {
-    children.push(img(logoSrc, { width: 30 * f, height: 30 * f }));
+  if (brandLogoSrc) {
+    children.push(img(brandLogoSrc, { width: 30 * f, height: 30 * f }));
   }
   return box(
     {
@@ -309,9 +310,9 @@ function listDivider(f: number): SatoriElement {
 
 function homeHeader(f: number): SatoriElement {
   const children: SatoriElement[] = [];
-  if (logoSrc) {
+  if (homeLogoSrc) {
     children.push(
-      img(logoSrc, { width: 40 * f, height: 40 * f, flexShrink: 0 }),
+      img(homeLogoSrc, { width: 40 * f, height: 40 * f, flexShrink: 0 }),
     );
   }
   children.push(
@@ -434,8 +435,8 @@ export function buildPollCardElement(
       lineHeight: 1.2,
     }),
   ];
-  if (logoSrc) {
-    rightChildren.push(img(logoSrc, { width: 30 * f, height: 30 * f }));
+  if (brandLogoSrc) {
+    rightChildren.push(img(brandLogoSrc, { width: 30 * f, height: 30 * f }));
   }
 
   const header = box(
