@@ -244,15 +244,15 @@ describe("og artwork pipeline", () => {
 });
 
 describe("og probe-and-crop render engine", () => {
-  it("crops a fixed-size element to content plus 36f pad", async () => {
+  it("crops a fixed-size element to its exact content height", async () => {
     const result = await renderElement(solidElement(1000, 400), 1000, {
       minHeight: 0,
     });
     expect(result.width).toBe(1000);
-    expect(result.height).toBe(430);
+    expect(result.height).toBe(400);
     await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1000,
-      height: 430,
+      height: 400,
     });
     expect(Number.isFinite(result.renderMs)).toBe(true);
     expect(result.renderMs).toBeGreaterThanOrEqual(0);
@@ -270,15 +270,15 @@ describe("og probe-and-crop render engine", () => {
     const result = await renderElement(imageElement(png, 1000, 400), 1000, {
       minHeight: 0,
     });
-    expect(result.height).toBe(230);
+    expect(result.height).toBe(200);
     await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1000,
-      height: 230,
+      height: 200,
     });
     const px = await pixelReader(result.image);
     expect(px(500, 10)[3]).toBe(255);
     expect(px(500, 10)[0]).toBeGreaterThan(px(500, 10)[1]);
-    expect(px(500, 220)[3]).toBe(0);
+    expect(px(500, 199)[3]).toBe(255);
   });
 
   it("element filling the probe height passes through uncropped", async () => {
@@ -333,13 +333,12 @@ describe("og probe-and-crop render engine", () => {
     const result = await renderElement(solidElement(1200, 800), 1200, {
       minHeight: 630,
     });
-    expect(result.height).toBe(836);
+    expect(result.height).toBe(800);
     await expect(decodedDims(result.image)).resolves.toEqual({
       width: 1200,
-      height: 836,
+      height: 800,
     });
     const px = await pixelReader(result.image);
     expect(px(600, 799)[3]).toBe(255);
-    expect(px(600, 835)[3]).toBe(0);
   });
 });

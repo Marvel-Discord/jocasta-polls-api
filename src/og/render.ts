@@ -17,7 +17,6 @@ export interface RenderedImage {
 
 export const BASE_WIDTH = 1200;
 const PROBE_HEIGHT = 1500;
-const CROP_PAD = 36;
 const MIN_HEIGHT_DEFAULT = 630;
 const ALPHA_SCAN_THRESHOLD = 10;
 
@@ -65,9 +64,8 @@ async function trimPixels(
       }
     }
   }
-  const pad = Math.round(CROP_PAD * f);
   const minH = Math.round(minHeight * f);
-  const cropH = Math.max(1, Math.min(probeHeight, last + 1 + pad));
+  const cropH = Math.max(1, last + 1);
   if (cropH >= probeHeight && cropH >= minH) {
     return { image: await encodeWebp(rgba, width, cropH), height: cropH };
   }

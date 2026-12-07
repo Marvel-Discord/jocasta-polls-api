@@ -44,7 +44,9 @@ const META = "#b2b4bd";
 const RED = "#ea2328";
 const SEP = "#37383d";
 const BRAND_TEXT = "polls.marvelcord.com";
-const OUTER_PAD = 36;
+const OUTLINE_WIDTH = 6;
+// CARD_BG composited with 50% opacity black
+const OUTLINE_COLOR = "#161618";
 const CARD_PAD = 24;
 const POLL_Q_CAP = 150;
 const SEARCH_TITLE_CAP = 60;
@@ -60,7 +62,7 @@ const ORDER_LABELS: Record<OgListInput["order"], string> = {
 };
 
 export function cardContentWidth(width: number): number {
-  return width - 2 * (OUTER_PAD + CARD_PAD) * (width / BASE_WIDTH);
+  return width - 2 * (OUTLINE_WIDTH + CARD_PAD) * (width / BASE_WIDTH);
 }
 
 const logoBuffer = await getLogoRaster().catch(() => null);
@@ -139,7 +141,7 @@ function pill(
   bg: string,
   fg: string,
   f: number,
-  opts?: { shadow?: string; flexShrink?: boolean },
+  opts?: { flexShrink?: boolean },
 ): SatoriElement {
   const style: Record<string, unknown> = {
     display: "flex",
@@ -155,7 +157,6 @@ function pill(
     borderRadius: 9999,
     letterSpacing: `${0.3 * f}px`,
   };
-  if (opts?.shadow) style.boxShadow = opts.shadow;
   if (opts?.flexShrink) style.flexShrink = 0;
   return { type: "div", props: { style, children: [text] } };
 }
@@ -393,19 +394,10 @@ function cardShell(
     borderRadius: 16 * f,
     padding: CARD_PAD * f,
     boxSizing: "border-box",
-    boxShadow: `0 ${6 * f}px ${20 * f}px rgba(0,0,0,0.40)`,
+    border: `${OUTLINE_WIDTH * f}px solid ${OUTLINE_COLOR}`,
   };
   if (columnGap !== undefined) columnStyle.gap = columnGap * f;
-  return box(
-    {
-      display: "flex",
-      width: "100%",
-      padding: OUTER_PAD * f,
-      boxSizing: "border-box",
-      alignItems: "flex-start",
-    },
-    [box(columnStyle, children)],
-  );
+  return box(columnStyle, children);
 }
 
 export function buildPollCardElement(
@@ -419,11 +411,7 @@ export function buildPollCardElement(
 
   const leftChildren: SatoriElement[] = [];
   if (poll.isNew) {
-    leftChildren.push(
-      pill("NEW", RED, "#ffffff", f, {
-        shadow: `0 0 ${12 * f}px rgba(234,35,40,0.85)`,
-      }),
-    );
+    leftChildren.push(pill("NEW", RED, "#ffffff", f));
   }
   leftChildren.push(pill(info.name, info.hex, tagFg, f));
   leftChildren.push(

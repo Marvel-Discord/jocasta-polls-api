@@ -138,10 +138,10 @@ describe("og poll card builder", () => {
     await expectValidCardWebp(result.image, POLL_MIN_HEIGHT);
   });
 
-  it("shows the NEW pill leftmost with glow iff isNew", () => {
+  it("shows the NEW pill leftmost iff isNew", () => {
     const withNew = tree(buildPollCardElement(poll({ isNew: true }), F));
     expect(withNew).toContain('"NEW"');
-    expect(withNew).toContain("0 0 6px rgba(234,35,40,0.85)");
+    expect(withNew).not.toContain("boxShadow");
     expect(withNew.indexOf('"NEW"')).toBeLessThan(withNew.indexOf('"thor"'));
     const withoutNew = tree(buildPollCardElement(poll({ isNew: false }), F));
     expect(withoutNew).not.toContain('"NEW"');
@@ -167,13 +167,13 @@ describe("og poll card builder", () => {
     expect(serialized).not.toContain("a".repeat(150));
   });
 
-  it("ports the shell and header metrics from the prototype", () => {
+  it("carries the shell outline and header metrics", () => {
     const serialized = tree(buildPollCardElement(poll(), F));
-    expect(serialized).toContain('"padding":18');
+    expect(serialized).toContain('"border":"3px solid #161618"');
     expect(serialized).toContain('"background":"#2b2c2f"');
     expect(serialized).toContain('"borderRadius":8');
     expect(serialized).toContain('"padding":12');
-    expect(serialized).toContain('"boxShadow":"0 3px 10px rgba(0,0,0,0.40)"');
+    expect(serialized).not.toContain("boxShadow");
     expect(serialized).toContain('"fontSize":21');
     expect(serialized).toContain('"fontWeight":600');
     expect(serialized).toContain('"color":"#b2b4bd"');
@@ -261,7 +261,7 @@ describe("og list card builder", () => {
     expectNoMemberOrChoiceData(serialized);
     expect(serialized).toContain('"fontSize":18');
     expect(serialized).toContain('"fontSize":13');
-    expect(serialized).toContain('"boxShadow":"0 3px 10px rgba(0,0,0,0.40)"');
+    expect(serialized).toContain('"border":"3px solid #161618"');
     expect(serialized).toContain('"background":"#37383d"');
     expect(serialized).toContain('"marginTop":4');
     expect(serialized).toContain('"marginBottom":4');
@@ -477,7 +477,7 @@ describe("og brand fallback builder", () => {
     expect(occurrences(serialized, " votes")).toBe(0);
     expect(serialized).not.toContain("LATEST POLL");
     expect(serialized).not.toContain("RECENT POLLS");
-    expect(serialized).toContain('"boxShadow":"0 3px 10px rgba(0,0,0,0.40)"');
+    expect(serialized).toContain('"border":"3px solid #161618"');
     const result = await renderElement(el, W, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
