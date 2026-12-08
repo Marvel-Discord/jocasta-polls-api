@@ -41,7 +41,7 @@ BEGIN
     problems := array_append(problems, 'votes column signature mismatch: ' || coalesce(actual, '<table missing>'));
   END IF;
 
-  expected := 'tag|integer|t|;name|text|t|;guild_id|bigint|t|;channel_id|bigint|t|;crosspost_channels|bigint[]|f|;crosspost_servers|bigint[]|f|;current_num|integer|f|;colour|integer|f|;end_message|text|f|;end_message_latest_ids|bigint[]|f|;end_message_replace|boolean|t|false;end_message_role_ids|bigint[]|f|;end_message_ping|boolean|t|false;end_message_self_assign|boolean|t|false;persistent|boolean|t|true';
+  expected := 'tag|integer|t|;name|text|t|;guild_id|bigint|t|;channel_id|bigint|t|;crosspost_channels|bigint[]|f|;crosspost_servers|bigint[]|f|;current_num|integer|f|;colour|integer|f|;end_message|text|f|;end_message_latest_ids|bigint[]|f|;end_message_replace|boolean|t|false;end_message_role_ids|bigint[]|f|;end_message_ping|boolean|t|false;end_message_self_assign|boolean|t|false;persistent|boolean|t|true;updated_at|timestamp(3) with time zone|t|CURRENT_TIMESTAMP';
   SELECT string_agg(a.attname || '|' || format_type(a.atttypid, a.atttypmod) || '|' || CASE WHEN a.attnotnull THEN 't' ELSE 'f' END || '|' || coalesce(pg_get_expr(ad.adbin, ad.adrelid), ''), ';' ORDER BY a.attnum)
   INTO actual
   FROM pg_catalog.pg_attribute a

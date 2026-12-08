@@ -59,6 +59,7 @@ model Tag {
   end_message_ping        Boolean  @default(false)
   end_message_self_assign Boolean  @default(false)
   persistent              Boolean  @default(true)
+  updated_at              DateTime @default(now()) @updatedAt
 
   polls Poll[] @relation
 
