@@ -204,7 +204,14 @@ function brandGroup(f: number): SatoriElement {
     }),
   ];
   if (brandLogoSrc) {
-    children.push(img(brandLogoSrc, { width: 30 * f, height: 30 * f }));
+    children.push(
+      img(brandLogoSrc, {
+        width: 24 * f,
+        height: 24 * f,
+        marginTop: 3 * f,
+        marginBottom: 3 * f,
+      }),
+    );
   }
   return box(
     {
@@ -312,7 +319,13 @@ function homeHeader(f: number): SatoriElement {
   const children: SatoriElement[] = [];
   if (homeLogoSrc) {
     children.push(
-      img(homeLogoSrc, { width: 40 * f, height: 40 * f, flexShrink: 0 }),
+      img(homeLogoSrc, {
+        width: 32 * f,
+        height: 32 * f,
+        marginTop: 4 * f,
+        marginBottom: 4 * f,
+        flexShrink: 0,
+      }),
     );
   }
   children.push(
@@ -436,7 +449,14 @@ export function buildPollCardElement(
     }),
   ];
   if (brandLogoSrc) {
-    rightChildren.push(img(brandLogoSrc, { width: 30 * f, height: 30 * f }));
+    rightChildren.push(
+      img(brandLogoSrc, {
+        width: 24 * f,
+        height: 24 * f,
+        marginTop: 3 * f,
+        marginBottom: 3 * f,
+      }),
+    );
   }
 
   const header = box(
