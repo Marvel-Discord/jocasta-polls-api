@@ -282,8 +282,6 @@ async function renderOpenGraphUncached(
   );
 }
 
-export { invalidateOpenGraphCache } from "@/opengraph/renderCache";
-
 async function renderOpenGraphCached(
   kind: OpenGraphKind,
   input: OpenGraphRenderInput | null,

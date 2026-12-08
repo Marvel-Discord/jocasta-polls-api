@@ -8,12 +8,12 @@ import {
   getOpenGraphHome,
   getOpenGraphList,
   getOpenGraphPoll,
-  invalidateOpenGraphCache,
   openGraphCacheTtlSeconds,
   OPEN_GRAPH_RENDER_WIDTH,
   renderOpenGraph,
   warmOpenGraph,
 } from "@/opengraph/service";
+import { invalidateOpenGraphCache } from "@/opengraph/renderCache";
 import { FIXTURE_POLLS, type FixturePoll } from "./fixtures";
 
 // Controllable renderElement passthrough: tests that need to pin rendered
