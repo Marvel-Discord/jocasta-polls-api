@@ -12,13 +12,28 @@
  * receiving frames. That describe runs last because the broadcast fn
  * is a module-level singleton the second attach overwrites.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import WebSocket from "ws";
 import type { RawData, WebSocket as WsClient } from "ws";
+
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
+const warmOpenGraphMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
+});
+
+// updatePolls pre-warms the OG cache fire-and-forget; stub it so these
+// tests stay fast (its behavior has its own tests in openGraphService.test.ts).
+vi.mock("@/opengraph/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/service")>();
+  return { ...actual, warmOpenGraph: warmOpenGraphMock };
+});
 
 import { createApp } from "@/app";
 import { runBotContext } from "@/context/botContext";
@@ -363,6 +378,21 @@ describe("service write emission (real service calls end-to-end)", () => {
 
     await updateTag(1, { name: "renamed" });
     expect(await nextMessage(ws)).toBe('{"table":"tags","operation":"update","id":1}');
+  });
+
+  it("tag create and update invalidate the OpenGraph render cache", async () => {
+    invalidateOpenGraphCacheMock.mockClear();
+
+    await createTag({
+      name: "OpenGraph flush tag",
+      guild_id: FIXTURE_GUILD_ID,
+      channel_id: 101n,
+    });
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
+
+    invalidateOpenGraphCacheMock.mockClear();
+    await updateTag(1, { name: "renamed" });
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 
   it("bulk writes emit one frame per poll, not one for the batch", async () => {

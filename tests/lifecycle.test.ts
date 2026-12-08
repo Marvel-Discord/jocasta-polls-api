@@ -29,6 +29,21 @@ vi.mock("@/services/discordService", async (importOriginal) => {
   };
 });
 
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
+const warmOpenGraphMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
+});
+
+// updatePolls pre-warms the OG cache fire-and-forget; stub it so these
+// tests stay fast (its behavior has its own tests in openGraphService.test.ts).
+vi.mock("@/opengraph/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/service")>();
+  return { ...actual, warmOpenGraph: warmOpenGraphMock };
+});
+
 import { createApp } from "@/app";
 import { prisma } from "@/client";
 import { BadRequestError, NotFoundError } from "@/errors";
@@ -512,5 +527,29 @@ describe("tightening at the route level", () => {
       .send({ tag: 2, bogus: true });
     expect(response.status).toBe(400);
     expect(response.body.message).toBe("Unknown fields: bogus");
+  });
+});
+
+describe("OpenGraph render cache invalidation on lifecycle writes", () => {
+  beforeEach(() => {
+    invalidateOpenGraphCacheMock.mockClear();
+  });
+
+  it("publishPoll invalidates on the mutating path only", async () => {
+    pollById(3).start_time = P3_PAST_START;
+    await publishPoll(3, {
+      message_id: MESSAGE_ID,
+      crosspost_message_ids: CROSSPOST_IDS,
+    });
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
+
+    invalidateOpenGraphCacheMock.mockClear();
+    await publishPoll(1, { message_id: 999n, crosspost_message_ids: [] });
+    expect(invalidateOpenGraphCacheMock).not.toHaveBeenCalled();
+  });
+
+  it("crosspostPoll invalidates", async () => {
+    await crosspostPoll(1, 888n);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 });

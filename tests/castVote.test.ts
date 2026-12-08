@@ -21,6 +21,13 @@ vi.mock("@/utils/checkDiscordMembership", () => ({
   attachManagementPermsFlag: async () => false,
 }));
 
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
+});
+
 import { createApp } from "@/app";
 import { BadRequestError, NotFoundError } from "@/errors";
 import { errorHandler } from "@/middleware/errorHandler";
@@ -238,5 +245,24 @@ describe("bot vote shim (POST /api/v1/bot/polls/:pollId/vote)", () => {
       .send({ choice: 0 });
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe("OpenGraph render cache invalidation on votes", () => {
+  beforeEach(() => {
+    invalidateOpenGraphCacheMock.mockClear();
+  });
+
+  it("invalidates on vote create, update, and remove", async () => {
+    await castVote(4, FIXTURE_USER_ID, 1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
+
+    invalidateOpenGraphCacheMock.mockClear();
+    await castVote(4, FIXTURE_USER_ID, 0);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
+
+    invalidateOpenGraphCacheMock.mockClear();
+    await castVote(4, FIXTURE_USER_ID, null);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 });

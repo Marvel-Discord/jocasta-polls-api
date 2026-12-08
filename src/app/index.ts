@@ -3,6 +3,7 @@ import express from "express";
 import pinoHttp from "pino-http";
 
 import { apiRouter } from "@/routes";
+import { openGraphRouter } from "@/routes/api/v1/opengraph";
 import config from "@/config";
 import { initializeAuth } from "@/auth/passport";
 import { errorHandler } from "@/middleware/errorHandler";
@@ -18,7 +19,7 @@ export async function createApp() {
   const corsOptions = {
     origin: (
       origin: string | undefined,
-      callback: (error: Error | null, allow: boolean) => void
+      callback: (error: Error | null, allow: boolean) => void,
     ) => {
       if (!origin) {
         callback(null, true);
@@ -56,6 +57,8 @@ export async function createApp() {
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
   app.set("trust proxy", 1);
+
+  app.use("/api/v1/og", openGraphRouter);
 
   await initializeAuth(app);
 
