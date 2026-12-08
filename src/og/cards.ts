@@ -48,8 +48,8 @@ const OUTLINE_WIDTH = 6;
 // CARD_BG composited with 50% opacity black
 const OUTLINE_COLOR = "#161618";
 // Must comfortably exceed Discord's mobile media corner clip so the clip lands
-// inside our transparent corner cutouts (56 base = 93px at the 2000px render).
-const CARD_RADIUS = 56;
+// inside our transparent corner cutouts (63 base = 105px at the 2000px render).
+const CARD_RADIUS = 63;
 const CARD_PAD = 24;
 const POLL_Q_CAP = 150;
 const SEARCH_TITLE_CAP = 60;
