@@ -20,19 +20,19 @@ import type { AddressInfo } from "node:net";
 import WebSocket from "ws";
 import type { RawData, WebSocket as WsClient } from "ws";
 
-const invalidateOgMock = vi.hoisted(() => vi.fn());
-const warmOgMock = vi.hoisted(() => vi.fn());
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
+const warmOpenGraphMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/og/renderCache", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/renderCache")>();
-  return { ...actual, invalidateOg: invalidateOgMock };
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
 });
 
 // updatePolls pre-warms the OG cache fire-and-forget; stub it so these
-// tests stay fast (its behavior has its own tests in ogService.test.ts).
-vi.mock("@/og/service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/service")>();
-  return { ...actual, warmOg: warmOgMock };
+// tests stay fast (its behavior has its own tests in openGraphService.test.ts).
+vi.mock("@/opengraph/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/service")>();
+  return { ...actual, warmOpenGraph: warmOpenGraphMock };
 });
 
 import { createApp } from "@/app";
@@ -380,19 +380,19 @@ describe("service write emission (real service calls end-to-end)", () => {
     expect(await nextMessage(ws)).toBe('{"table":"tags","operation":"update","id":1}');
   });
 
-  it("tag create and update invalidate the og render cache", async () => {
-    invalidateOgMock.mockClear();
+  it("tag create and update invalidate the OpenGraph render cache", async () => {
+    invalidateOpenGraphCacheMock.mockClear();
 
     await createTag({
-      name: "og flush tag",
+      name: "OpenGraph flush tag",
       guild_id: FIXTURE_GUILD_ID,
       channel_id: 101n,
     });
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
 
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
     await updateTag(1, { name: "renamed" });
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 
   it("bulk writes emit one frame per poll, not one for the batch", async () => {

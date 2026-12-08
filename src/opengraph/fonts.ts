@@ -15,7 +15,7 @@ const satoriFonts = await Promise.all(
   FONT_SPECS.map(async (spec) => ({
     name: spec.name,
     data: await readFile(
-      new URL(`../assets/og/fonts/${spec.file}`, import.meta.url),
+      new URL(`../assets/opengraph/fonts/${spec.file}`, import.meta.url),
     ),
     weight: spec.weight,
     style: "normal" as const,

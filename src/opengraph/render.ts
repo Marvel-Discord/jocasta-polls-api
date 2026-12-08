@@ -4,7 +4,7 @@ import { Resvg, type RenderedImage as ResvgImage } from "@resvg/resvg-js";
 import satori, { type Font } from "satori";
 import sharp from "sharp";
 
-import { getSatoriFonts } from "@/og/fonts";
+import { getSatoriFonts } from "@/opengraph/fonts";
 
 export type SatoriElement = { type: string; props: Record<string, unknown> };
 
@@ -21,16 +21,16 @@ const MIN_HEIGHT_DEFAULT = 630;
 const ALPHA_SCAN_THRESHOLD = 10;
 
 /** Single quality knob for the served WebP artifacts (text-heavy cards stay crisp at 90). */
-export const OG_WEBP_QUALITY = 90;
+export const OPEN_GRAPH_WEBP_QUALITY = 90;
 
 /* resvg emits premultiplied RGBA (RGB already scaled by A/255); WebP stores straight alpha. */
 function unpremultiplyInPlace(rgba: Buffer): void {
   for (let i = 0; i < rgba.length; i += 4) {
-    const a = rgba[i + 3];
-    if (a > 0 && a < 255) {
-      rgba[i] = Math.round((rgba[i] * 255) / a);
-      rgba[i + 1] = Math.round((rgba[i + 1] * 255) / a);
-      rgba[i + 2] = Math.round((rgba[i + 2] * 255) / a);
+    const alpha = rgba[i + 3];
+    if (alpha > 0 && alpha < 255) {
+      rgba[i] = Math.round((rgba[i] * 255) / alpha);
+      rgba[i + 1] = Math.round((rgba[i + 1] * 255) / alpha);
+      rgba[i + 2] = Math.round((rgba[i + 2] * 255) / alpha);
     }
   }
 }
@@ -41,13 +41,13 @@ async function encodeWebp(
   height: number,
 ): Promise<Buffer> {
   return sharp(rgba, { raw: { width, height, channels: 4 } })
-    .webp({ quality: OG_WEBP_QUALITY })
+    .webp({ quality: OPEN_GRAPH_WEBP_QUALITY })
     .toBuffer();
 }
 
 async function trimPixels(
   rendered: ResvgImage,
-  f: number,
+  scaleFactor: number,
   minHeight: number,
 ): Promise<{ image: Buffer; height: number }> {
   const width = rendered.width;
@@ -64,14 +64,17 @@ async function trimPixels(
       }
     }
   }
-  const minH = Math.round(minHeight * f);
-  const cropH = Math.max(1, last + 1);
-  if (cropH >= probeHeight && cropH >= minH) {
-    return { image: await encodeWebp(rgba, width, cropH), height: cropH };
+  const scaledMinHeight = Math.round(minHeight * scaleFactor);
+  const contentHeight = Math.max(1, last + 1);
+  if (contentHeight >= probeHeight && contentHeight >= scaledMinHeight) {
+    return {
+      image: await encodeWebp(rgba, width, contentHeight),
+      height: contentHeight,
+    };
   }
-  const height = Math.max(cropH, minH);
+  const height = Math.max(contentHeight, scaledMinHeight);
   const out = Buffer.alloc(height * width * 4);
-  rgba.copy(out, 0, 0, cropH * width * 4);
+  rgba.copy(out, 0, 0, contentHeight * width * 4);
   return { image: await encodeWebp(out, width, height), height };
 }
 
@@ -80,10 +83,10 @@ export async function renderElement(
   width: number,
   opts?: { minHeight?: number },
 ): Promise<RenderedImage> {
-  const f = width / BASE_WIDTH;
-  const probeHeight = Math.round(PROBE_HEIGHT * f);
+  const scaleFactor = width / BASE_WIDTH;
+  const probeHeight = Math.round(PROBE_HEIGHT * scaleFactor);
   const minHeight = opts?.minHeight ?? MIN_HEIGHT_DEFAULT;
-  const t0 = performance.now();
+  const renderStart = performance.now();
   const svg = await satori(el as unknown as Parameters<typeof satori>[0], {
     width,
     height: probeHeight,
@@ -92,6 +95,6 @@ export async function renderElement(
   const rendered = new Resvg(svg, {
     fitTo: { mode: "width", value: width },
   }).render();
-  const { image, height } = await trimPixels(rendered, f, minHeight);
-  return { image, width, height, renderMs: performance.now() - t0 };
+  const { image, height } = await trimPixels(rendered, scaleFactor, minHeight);
+  return { image, width, height, renderMs: performance.now() - renderStart };
 }

@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import type { ArtworkSlot } from "@/og/artwork";
+import type { ArtworkSlot } from "@/opengraph/artwork";
 import {
   buildBrandFallbackElement,
   buildHomeCardElement,
   buildListCardElement,
   buildPollCardElement,
-  type OgHomeInput,
-  type OgListEntry,
-  type OgListInput,
-  type OgPollInput,
-} from "@/og/cards";
-import { renderElement, type SatoriElement } from "@/og/render";
+  type OpenGraphHomeInput,
+  type OpenGraphListEntry,
+  type OpenGraphListInput,
+  type OpenGraphPollInput,
+} from "@/opengraph/cards";
+import { renderElement, type SatoriElement } from "@/opengraph/render";
 
-const W = 600;
-const F = 0.5;
+const RENDER_WIDTH = 600;
+const SCALE_FACTOR = 0.5;
 const POLL_MIN_HEIGHT = 315;
 
 function occurrences(haystack: string, needle: string): number {
@@ -40,7 +40,7 @@ async function expectValidCardWebp(image: Buffer, minHeight: number) {
   const { data, info } = await sharp(image)
     .raw()
     .toBuffer({ resolveWithObject: true });
-  expect(info.width).toBe(W);
+  expect(info.width).toBe(RENDER_WIDTH);
   expect(info.height).toBeGreaterThanOrEqual(minHeight);
   expect(info.channels).toBe(4);
   let transparent = 0;
@@ -58,7 +58,7 @@ function expectNoMemberOrChoiceData(serialized: string) {
   expect(serialized).not.toMatch(/"children":\[\d+(,\d+)+\]/);
 }
 
-function poll(overrides: Partial<OgPollInput> = {}): OgPollInput {
+function poll(overrides: Partial<OpenGraphPollInput> = {}): OpenGraphPollInput {
   return {
     id: 42,
     question: "Who is the strongest Avenger?",
@@ -73,7 +73,7 @@ function poll(overrides: Partial<OgPollInput> = {}): OgPollInput {
   };
 }
 
-function entry(id: number, question: string, totalVotes = 42): OgListEntry {
+function entry(id: number, question: string, totalVotes = 42): OpenGraphListEntry {
   return {
     id,
     question,
@@ -83,7 +83,7 @@ function entry(id: number, question: string, totalVotes = 42): OgListEntry {
   };
 }
 
-function list(overrides: Partial<OgListInput> = {}): OgListInput {
+function list(overrides: Partial<OpenGraphListInput> = {}): OpenGraphListInput {
   return {
     mode: "search",
     query: "loki",
@@ -100,7 +100,7 @@ function list(overrides: Partial<OgListInput> = {}): OgListInput {
   };
 }
 
-function home(overrides: Partial<OgHomeInput> = {}): OgHomeInput {
+function home(overrides: Partial<OpenGraphHomeInput> = {}): OpenGraphHomeInput {
   return {
     featured: poll({
       id: 7,
@@ -119,31 +119,31 @@ function home(overrides: Partial<OgHomeInput> = {}): OgHomeInput {
   };
 }
 
-describe("og poll card builder", () => {
+describe("OpenGraph poll card builder", () => {
   it("renders a valid WebP and embeds question and total votes once", async () => {
-    const el = buildPollCardElement(poll(), F);
+    const el = buildPollCardElement(poll(), SCALE_FACTOR);
     const serialized = tree(el);
     expect(occurrences(serialized, "Who is the strongest Avenger?")).toBe(1);
     expect(serialized).toContain('"1,234 votes"');
     expect(occurrences(serialized, " votes")).toBe(1);
     expectNoMemberOrChoiceData(serialized);
-    const result = await renderElement(el, W);
+    const result = await renderElement(el, RENDER_WIDTH);
     await expectValidCardWebp(result.image, POLL_MIN_HEIGHT);
   });
 
   it("omits the question text when showQuestion is false", async () => {
-    const el = buildPollCardElement(poll({ showQuestion: false }), F);
+    const el = buildPollCardElement(poll({ showQuestion: false }), SCALE_FACTOR);
     expect(occurrences(tree(el), "Who is the strongest Avenger?")).toBe(0);
-    const result = await renderElement(el, W);
+    const result = await renderElement(el, RENDER_WIDTH);
     await expectValidCardWebp(result.image, POLL_MIN_HEIGHT);
   });
 
   it("shows the NEW pill leftmost iff isNew", () => {
-    const withNew = tree(buildPollCardElement(poll({ isNew: true }), F));
+    const withNew = tree(buildPollCardElement(poll({ isNew: true }), SCALE_FACTOR));
     expect(withNew).toContain('"NEW"');
     expect(withNew).not.toContain("boxShadow");
     expect(withNew.indexOf('"NEW"')).toBeLessThan(withNew.indexOf('"thor"'));
-    const withoutNew = tree(buildPollCardElement(poll({ isNew: false }), F));
+    const withoutNew = tree(buildPollCardElement(poll({ isNew: false }), SCALE_FACTOR));
     expect(withoutNew).not.toContain('"NEW"');
     expect(withoutNew).not.toContain("rgba(234,35,40,0.85)");
   });
@@ -151,7 +151,7 @@ describe("og poll card builder", () => {
   it("strips mentions and markdown characters from the question", () => {
     const el = buildPollCardElement(
       poll({ question: "Ping <@123456789012345678> and **rate** _Endgame_" }),
-      F,
+      SCALE_FACTOR,
     );
     const serialized = tree(el);
     expect(serialized).toContain("Ping @user and rate Endgame");
@@ -161,14 +161,14 @@ describe("og poll card builder", () => {
 
   it("truncates the question at the minimal-card cap", () => {
     const serialized = tree(
-      buildPollCardElement(poll({ question: "a".repeat(200) }), F),
+      buildPollCardElement(poll({ question: "a".repeat(200) }), SCALE_FACTOR),
     );
     expect(serialized).toContain(`${"a".repeat(149)}…`);
     expect(serialized).not.toContain("a".repeat(150));
   });
 
   it("carries the shell outline and header metrics", () => {
-    const serialized = tree(buildPollCardElement(poll(), F));
+    const serialized = tree(buildPollCardElement(poll(), SCALE_FACTOR));
     expect(serialized).toContain('"border":"3px solid #161618"');
     expect(serialized).toContain('"background":"#2b2c2f"');
     expect(serialized).toContain('"borderRadius":31.5');
@@ -189,7 +189,7 @@ describe("og poll card builder", () => {
       src,
       naturalAspect: 1.5,
     };
-    const el = buildPollCardElement(poll(), F, landscape);
+    const el = buildPollCardElement(poll(), SCALE_FACTOR, landscape);
     const serialized = tree(el);
     expect(serialized).toContain(`"src":"${src}"`);
     expect(serialized).toContain('"width":540');
@@ -203,11 +203,11 @@ describe("og poll card builder", () => {
       src,
       naturalAspect: 223 / 310,
     };
-    const portraitTree = tree(buildPollCardElement(poll(), F, portrait));
+    const portraitTree = tree(buildPollCardElement(poll(), SCALE_FACTOR, portrait));
     expect(portraitTree).toContain('"width":223');
     expect(portraitTree).toContain('"height":310');
     expect(portraitTree).toContain('"alignSelf":"center"');
-    const result = await renderElement(el, W);
+    const result = await renderElement(el, RENDER_WIDTH);
     await expectValidCardWebp(result.image, POLL_MIN_HEIGHT);
   });
 
@@ -218,16 +218,16 @@ describe("og poll card builder", () => {
       src: null,
       naturalAspect: null,
     };
-    expect(tree(buildPollCardElement(poll(), F, nullSlot))).not.toContain(
+    expect(tree(buildPollCardElement(poll(), SCALE_FACTOR, nullSlot))).not.toContain(
       "objectFit",
     );
-    expect(tree(buildPollCardElement(poll(), F))).not.toContain("objectFit");
-    const result = await renderElement(buildPollCardElement(poll(), F), W);
+    expect(tree(buildPollCardElement(poll(), SCALE_FACTOR))).not.toContain("objectFit");
+    const result = await renderElement(buildPollCardElement(poll(), SCALE_FACTOR), RENDER_WIDTH);
     await expectValidCardWebp(result.image, POLL_MIN_HEIGHT);
   });
 
   it("falls back to the red poll pill when the tag is null", () => {
-    const serialized = tree(buildPollCardElement(poll({ tag: null }), F));
+    const serialized = tree(buildPollCardElement(poll({ tag: null }), SCALE_FACTOR));
     expect(serialized).toContain('["poll"]');
     expect(serialized).toContain('"background":"#ea2328"');
   });
@@ -236,23 +236,23 @@ describe("og poll card builder", () => {
     const light = tree(
       buildPollCardElement(
         poll({ tag: { name: "bright", colour: 0xffffff } }),
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(light).toContain('"color":"#000000"');
     const dark = tree(
       buildPollCardElement(
         poll({ tag: { name: "dark", colour: 0x001133 } }),
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(dark).toContain('"color":"#ffffff"');
   });
 });
 
-describe("og list card builder", () => {
+describe("OpenGraph list card builder", () => {
   it("renders query title, meta line, rows with pills and votes", async () => {
-    const el = buildListCardElement(list(), F);
+    const el = buildListCardElement(list(), SCALE_FACTOR);
     const serialized = tree(el);
     expect(occurrences(serialized, "“loki”")).toBe(1);
     expect(serialized).toContain("12 polls · newest first");
@@ -265,13 +265,13 @@ describe("og list card builder", () => {
     expect(serialized).toContain('"background":"#37383d"');
     expect(serialized).toContain('"marginTop":4');
     expect(serialized).toContain('"marginBottom":4');
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 
   it("truncates search rows at the 64-char cap", () => {
     const serialized = tree(
-      buildListCardElement(list({ entries: [entry(1, "b".repeat(100))] }), F),
+      buildListCardElement(list({ entries: [entry(1, "b".repeat(100))] }), SCALE_FACTOR),
     );
     expect(serialized).toContain(`${"b".repeat(63)}…`);
     expect(serialized).not.toContain("b".repeat(64));
@@ -279,7 +279,7 @@ describe("og list card builder", () => {
 
   it("truncates the quoted query title at the 60-char cap", () => {
     const serialized = tree(
-      buildListCardElement(list({ query: "q".repeat(100) }), F),
+      buildListCardElement(list({ query: "q".repeat(100) }), SCALE_FACTOR),
     );
     expect(serialized).toContain(`“${"q".repeat(59)}…`);
     expect(serialized).not.toContain("q".repeat(60));
@@ -288,7 +288,7 @@ describe("og list card builder", () => {
   it("merged search+tag carries the quoted query and a single big pill", async () => {
     const el = buildListCardElement(
       list({ tag: { name: "villains", colour: 0x8b0000 } }),
-      F,
+      SCALE_FACTOR,
     );
     const serialized = tree(el);
     expect(occurrences(serialized, "“loki”")).toBe(1);
@@ -297,7 +297,7 @@ describe("og list card builder", () => {
     expect(occurrences(serialized, " votes")).toBe(5);
     expect(serialized).toContain('"fontSize":15');
     expect(serialized).toContain('"background":"#8b0000"');
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 
@@ -308,7 +308,7 @@ describe("og list card builder", () => {
           tag: { name: "villains", colour: 0x8b0000 },
           entries: [entry(1, "c".repeat(120))],
         }),
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(serialized).toContain(`${"c".repeat(79)}…`);
@@ -324,7 +324,7 @@ describe("og list card builder", () => {
         total: 1,
         entries: [entry(1, "Best run?")],
       }),
-      F,
+      SCALE_FACTOR,
     );
     const serialized = tree(el);
     expect(occurrences(serialized, '"comics"')).toBe(1);
@@ -333,17 +333,17 @@ describe("og list card builder", () => {
     expect(occurrences(serialized, '"42 votes"')).toBe(1);
     expect(occurrences(serialized, '"movies"')).toBe(0);
     expect(serialized).toContain('"alignSelf":"flex-start"');
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 
   it("renders the no-polls-found state without a divider", async () => {
-    const el = buildListCardElement(list({ entries: [], total: 0 }), F);
+    const el = buildListCardElement(list({ entries: [], total: 0 }), SCALE_FACTOR);
     const serialized = tree(el);
     expect(serialized).toContain("No polls found");
     expect(serialized).toContain("0 polls · newest first");
     expect(serialized).not.toContain('"background":"#37383d"');
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 
@@ -360,7 +360,7 @@ describe("og list card builder", () => {
             entry(6, "six?"),
           ],
         }),
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(serialized).toContain("five?");
@@ -368,9 +368,9 @@ describe("og list card builder", () => {
   });
 });
 
-describe("og home card builder", () => {
+describe("OpenGraph home card builder", () => {
   it("renders wordmark, labels, featured row and numbered recent rows", async () => {
-    const el = buildHomeCardElement(home(), F);
+    const el = buildHomeCardElement(home(), SCALE_FACTOR);
     const serialized = tree(el);
     expect(occurrences(serialized, "Marvel Discord Polls")).toBe(1);
     expect(serialized).toContain('"fontFamily":"Mona Sans Expanded"');
@@ -383,19 +383,19 @@ describe("og home card builder", () => {
     expect(occurrences(serialized, "Rate the finale")).toBe(1);
     expect(serialized).toContain('"fontSize":14');
     expect(occurrences(serialized, " votes")).toBe(6);
-    for (const n of ["2.", "3.", "4.", "5.", "6."]) {
-      expect(serialized).toContain(`"${n}"`);
+    for (const label of ["2.", "3.", "4.", "5.", "6."]) {
+      expect(serialized).toContain(`"${label}"`);
     }
     expect(serialized).toContain('"background":"#37383d"');
     expect(serialized).toContain('"marginTop":8');
     expect(serialized).toContain('"marginBottom":8');
     expectNoMemberOrChoiceData(serialized);
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 
   it("never shows the NEW pill even when the featured poll is new", () => {
-    const serialized = tree(buildHomeCardElement(home(), F));
+    const serialized = tree(buildHomeCardElement(home(), SCALE_FACTOR));
     expect(serialized).not.toContain('"NEW"');
     expect(serialized).not.toContain("rgba(234,35,40,0.85)");
   });
@@ -404,7 +404,7 @@ describe("og home card builder", () => {
     const serialized = tree(
       buildHomeCardElement(
         { ...home(), featured: poll({ showQuestion: false, totalVotes: 99 }) },
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(occurrences(serialized, "Who is the strongest Avenger?")).toBe(0);
@@ -419,14 +419,14 @@ describe("og home card builder", () => {
       src,
       naturalAspect: 2,
     };
-    const el = buildHomeCardElement(home(), F, art);
+    const el = buildHomeCardElement(home(), SCALE_FACTOR, art);
     const serialized = tree(el);
     expect(serialized).toContain(`"src":"${src}"`);
     expect(serialized).toContain('"width":540');
     expect(serialized).toContain('"height":270');
     expect(serialized).toContain('"alignSelf":"center"');
     expect(serialized).not.toContain('"marginTop":7');
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 
@@ -437,7 +437,7 @@ describe("og home card builder", () => {
           ...home(),
           featured: poll({ question: "d".repeat(120), totalVotes: 99 }),
         },
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(serialized).toContain(`${"d".repeat(74)}…`);
@@ -458,7 +458,7 @@ describe("og home card builder", () => {
             entry(13, "r13?"),
           ],
         },
-        F,
+        SCALE_FACTOR,
       ),
     );
     expect(serialized).toContain("r12?");
@@ -466,9 +466,9 @@ describe("og home card builder", () => {
   });
 });
 
-describe("og brand fallback builder", () => {
+describe("OpenGraph brand fallback builder", () => {
   it("renders wordmark and tagline only", async () => {
-    const el = buildBrandFallbackElement(F);
+    const el = buildBrandFallbackElement(SCALE_FACTOR);
     const serialized = tree(el);
     expect(occurrences(serialized, "Marvel Discord Polls")).toBe(1);
     expect(serialized).toContain(
@@ -478,7 +478,7 @@ describe("og brand fallback builder", () => {
     expect(serialized).not.toContain("LATEST POLL");
     expect(serialized).not.toContain("RECENT POLLS");
     expect(serialized).toContain('"border":"3px solid #161618"');
-    const result = await renderElement(el, W, { minHeight: 0 });
+    const result = await renderElement(el, RENDER_WIDTH, { minHeight: 0 });
     await expectValidCardWebp(result.image, 0);
   });
 });

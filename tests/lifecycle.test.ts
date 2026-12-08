@@ -29,19 +29,19 @@ vi.mock("@/services/discordService", async (importOriginal) => {
   };
 });
 
-const invalidateOgMock = vi.hoisted(() => vi.fn());
-const warmOgMock = vi.hoisted(() => vi.fn());
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
+const warmOpenGraphMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/og/renderCache", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/renderCache")>();
-  return { ...actual, invalidateOg: invalidateOgMock };
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
 });
 
 // updatePolls pre-warms the OG cache fire-and-forget; stub it so these
-// tests stay fast (its behavior has its own tests in ogService.test.ts).
-vi.mock("@/og/service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/service")>();
-  return { ...actual, warmOg: warmOgMock };
+// tests stay fast (its behavior has its own tests in openGraphService.test.ts).
+vi.mock("@/opengraph/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/service")>();
+  return { ...actual, warmOpenGraph: warmOpenGraphMock };
 });
 
 import { createApp } from "@/app";
@@ -530,9 +530,9 @@ describe("tightening at the route level", () => {
   });
 });
 
-describe("og render cache invalidation on lifecycle writes", () => {
+describe("OpenGraph render cache invalidation on lifecycle writes", () => {
   beforeEach(() => {
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
   });
 
   it("publishPoll invalidates on the mutating path only", async () => {
@@ -541,15 +541,15 @@ describe("og render cache invalidation on lifecycle writes", () => {
       message_id: MESSAGE_ID,
       crosspost_message_ids: CROSSPOST_IDS,
     });
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
 
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
     await publishPoll(1, { message_id: 999n, crosspost_message_ids: [] });
-    expect(invalidateOgMock).not.toHaveBeenCalled();
+    expect(invalidateOpenGraphCacheMock).not.toHaveBeenCalled();
   });
 
   it("crosspostPoll invalidates", async () => {
     await crosspostPoll(1, 888n);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -37,20 +37,20 @@ vi.mock("@/services/discordService", async (importOriginal) => {
   };
 });
 
-const invalidateOgMock = vi.hoisted(() => vi.fn());
-const warmOgMock = vi.hoisted(() => vi.fn());
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
+const warmOpenGraphMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/og/renderCache", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/renderCache")>();
-  return { ...actual, invalidateOg: invalidateOgMock };
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
 });
 
 // updatePolls pre-warms the OG cache fire-and-forget; stub it so write
 // tests stay fast and deterministic (its behavior has its own tests in
-// ogService.test.ts).
-vi.mock("@/og/service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/service")>();
-  return { ...actual, warmOg: warmOgMock };
+// openGraphService.test.ts).
+vi.mock("@/opengraph/service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/service")>();
+  return { ...actual, warmOpenGraph: warmOpenGraphMock };
 });
 
 import { createApp } from "@/app";
@@ -598,9 +598,9 @@ describe("bot write shims (POST /api/v1/bot/polls/...)", () => {
   });
 });
 
-describe("og render cache invalidation on poll writes", () => {
+describe("OpenGraph render cache invalidation on poll writes", () => {
   beforeEach(() => {
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
   });
 
   it("createPolls invalidates", async () => {
@@ -612,27 +612,27 @@ describe("og render cache invalidation on poll writes", () => {
         tag: 1,
       },
     ]);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 
   it("updatePolls invalidates", async () => {
     await updatePolls([updateInput(1)]);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 
   it("deletePolls invalidates", async () => {
     await deletePolls(["3"]);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 
   it("updatePollsByTag invalidates", async () => {
     await updatePollsByTag(1, { show_voting: false });
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 
   it("failed writes do not invalidate", async () => {
     const rejected = deletePolls(["1"]);
     await expect(rejected).rejects.toThrow("Cannot delete published polls");
-    expect(invalidateOgMock).not.toHaveBeenCalled();
+    expect(invalidateOpenGraphCacheMock).not.toHaveBeenCalled();
   });
 });

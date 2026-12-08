@@ -14,7 +14,7 @@ export async function getLogoSrc(colour: string): Promise<string> {
   const cached = srcByColour.get(colour);
   if (cached) return cached;
   const svg = await readFile(
-    new URL("../assets/og/logo-icon.svg", import.meta.url),
+    new URL("../assets/opengraph/logo-icon.svg", import.meta.url),
     "utf8",
   );
   const recoloured = svg.replaceAll('fill="white"', `fill="${colour}"`);

@@ -3,7 +3,7 @@ import express from "express";
 import pinoHttp from "pino-http";
 
 import { apiRouter } from "@/routes";
-import { ogRouter } from "@/routes/api/v1/og";
+import { openGraphRouter } from "@/routes/api/v1/opengraph";
 import config from "@/config";
 import { initializeAuth } from "@/auth/passport";
 import { errorHandler } from "@/middleware/errorHandler";
@@ -58,7 +58,7 @@ export async function createApp() {
   app.use(express.urlencoded({ extended: false }));
   app.set("trust proxy", 1);
 
-  app.use("/api/v1/og", ogRouter);
+  app.use("/api/v1/og", openGraphRouter);
 
   await initializeAuth(app);
 

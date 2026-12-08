@@ -1,6 +1,6 @@
 import { prisma } from "@/client";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@/errors";
-import { invalidateOg } from "@/og/renderCache";
+import { invalidateOpenGraphCache } from "@/opengraph/renderCache";
 import type { Vote } from "@/types";
 import { emitBotEvent } from "@/websocket/botEventEmitter";
 
@@ -142,7 +142,7 @@ export async function castVote(
     }
   }
 
-  invalidateOg();
+  invalidateOpenGraphCache();
 
   const rows = await prisma.vote.findMany({
     where: { poll_id: pollId },

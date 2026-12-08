@@ -1,10 +1,10 @@
-// tests/ogRender.test.ts
+// tests/openGraphRender.test.ts
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { getSatoriFonts } from "@/og/fonts";
-import { getLogoSrc } from "@/og/logo";
-import { prepareArtwork } from "@/og/artwork";
-import { renderElement, type SatoriElement } from "@/og/render";
+import { getSatoriFonts } from "@/opengraph/fonts";
+import { getLogoSrc } from "@/opengraph/logo";
+import { prepareArtwork } from "@/opengraph/artwork";
+import { renderElement, type SatoriElement } from "@/opengraph/render";
 
 async function rectOnTransparency(
   width: number,
@@ -97,16 +97,16 @@ async function pixelReader(image: Buffer) {
 
 const NULL_SLOT = { width: 0, height: 0, src: null, naturalAspect: null };
 
-describe("og assets", () => {
+describe("OpenGraph assets", () => {
   it("registers four static Mona Sans instances", () => {
     const fonts = getSatoriFonts();
-    expect(fonts.map((f) => `${f.name}:${f.weight}`).sort()).toEqual([
+    expect(fonts.map((font) => `${font.name}:${font.weight}`).sort()).toEqual([
       "Mona Sans Expanded:700",
       "Mona Sans:400",
       "Mona Sans:600",
       "Mona Sans:800",
     ]);
-    for (const f of fonts) expect(f.data.length).toBeGreaterThan(50000);
+    for (const font of fonts) expect(font.data.length).toBeGreaterThan(50000);
   });
 
   it("logo mark rasterizes recoloured with transparent M cutouts", async () => {
@@ -134,7 +134,7 @@ describe("og assets", () => {
   });
 });
 
-describe("og artwork pipeline", () => {
+describe("OpenGraph artwork pipeline", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -253,7 +253,7 @@ describe("og artwork pipeline", () => {
   }, 15000);
 });
 
-describe("og probe-and-crop render engine", () => {
+describe("OpenGraph probe-and-crop render engine", () => {
   it("crops a fixed-size element to its exact content height", async () => {
     const result = await renderElement(solidElement(1000, 400), 1000, {
       minHeight: 0,
@@ -303,7 +303,7 @@ describe("og probe-and-crop render engine", () => {
     expect(px(600, 1499)[3]).toBe(255);
   });
 
-  it("min-height floor pads to exactly minHeight at f=1", async () => {
+  it("min-height floor pads to exactly minHeight at scaleFactor=1", async () => {
     const result = await renderElement(solidElement(1200, 200), 1200, {
       minHeight: 500,
     });
@@ -328,7 +328,7 @@ describe("og probe-and-crop render engine", () => {
     expect(px(600, 500)[3]).toBe(0);
   });
 
-  it("min-height floor scales with f", async () => {
+  it("min-height floor scales with scaleFactor", async () => {
     const result = await renderElement(solidElement(600, 200), 600, {
       minHeight: 500,
     });

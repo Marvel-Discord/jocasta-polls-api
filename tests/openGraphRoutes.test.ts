@@ -28,7 +28,7 @@ beforeAll(async () => {
   app = await createApp();
 });
 
-function ogGet(path: string) {
+function openGraphGet(path: string) {
   return request(app)
     .get(path)
     .parse((res, callback) => {
@@ -64,7 +64,7 @@ function expectWebpResponse(
 
 describe("GET /og/poll/:id.webp", () => {
   it("serves a published poll as a w2000 WebP with cache and render headers", async () => {
-    const res = await ogGet(`${BASE}/poll/1.webp`);
+    const res = await openGraphGet(`${BASE}/poll/1.webp`);
     expectWebpResponse(res, POLL_MIN_HEIGHT, 86400);
   });
 
@@ -86,12 +86,12 @@ describe("GET /og/poll/:id.webp", () => {
 
 describe("GET /og/search.webp", () => {
   it("serves a search list card WebP", async () => {
-    const res = await ogGet(`${BASE}/search.webp?search=P1`);
+    const res = await openGraphGet(`${BASE}/search.webp?search=P1`);
     expectWebpResponse(res, 1, 86400);
   });
 
   it("serves a merged search+tag list card WebP", async () => {
-    const res = await ogGet(`${BASE}/search.webp?search=zephyr&tag=1`);
+    const res = await openGraphGet(`${BASE}/search.webp?search=zephyr&tag=1`);
     expectWebpResponse(res, 1, 86400);
   });
 
@@ -118,14 +118,14 @@ describe("GET /og/search.webp", () => {
   });
 
   it("serves a tag-scoped card when only tag is present", async () => {
-    const res = await ogGet(`${BASE}/search.webp?tag=1`);
+    const res = await openGraphGet(`${BASE}/search.webp?tag=1`);
     expectWebpResponse(res, 1, 86400);
   });
 });
 
 describe("GET /og/tag/:tagId.webp", () => {
   it("serves a tag browse card WebP", async () => {
-    const res = await ogGet(`${BASE}/tag/1.webp`);
+    const res = await openGraphGet(`${BASE}/tag/1.webp`);
     expectWebpResponse(res, 1, 86400);
   });
 
@@ -137,29 +137,29 @@ describe("GET /og/tag/:tagId.webp", () => {
 
 describe("GET /og/home.webp", () => {
   it("serves the home card WebP", async () => {
-    const res = await ogGet(`${BASE}/home.webp`);
+    const res = await openGraphGet(`${BASE}/home.webp`);
     expectWebpResponse(res, 1, 43200);
   });
 
   it("serves the cached brand fallback WebP when there is no home data", async () => {
     FIXTURE_POLLS.length = 0;
-    const res = await ogGet(`${BASE}/home.webp`);
+    const res = await openGraphGet(`${BASE}/home.webp`);
     expectWebpResponse(res, 1, 86400);
   });
 });
 
-describe("og version param", () => {
+describe("OpenGraph version param", () => {
   it("returns the same render across different valid v values", async () => {
-    const first = await ogGet(`${BASE}/poll/1.webp?v=abc123_DEF-g`);
+    const first = await openGraphGet(`${BASE}/poll/1.webp?v=abc123_DEF-g`);
     expectWebpResponse(first, POLL_MIN_HEIGHT, 86400);
-    const second = await ogGet(`${BASE}/poll/1.webp?v=other456`);
+    const second = await openGraphGet(`${BASE}/poll/1.webp?v=other456`);
     expectWebpResponse(second, POLL_MIN_HEIGHT, 86400);
     expect((second.body as Buffer).equals(first.body as Buffer)).toBe(true);
     expect(second.headers.etag).toBe(first.headers.etag);
     expect(second.headers["x-render-ms"]).toBe(first.headers["x-render-ms"]);
   });
 
-  it("400s a 65-character v on every og route", async () => {
+  it("400s a 65-character v on every OpenGraph route", async () => {
     const long = "a".repeat(65);
     for (const path of [
       `${BASE}/poll/1.webp?v=${long}`,
@@ -172,7 +172,7 @@ describe("og version param", () => {
     }
   });
 
-  it("400s a v outside the version alphabet on every og route", async () => {
+  it("400s a v outside the version alphabet on every OpenGraph route", async () => {
     for (const path of [
       `${BASE}/poll/1.webp?v=bad!char`,
       `${BASE}/search.webp?search=P1&v=no!pe`,
@@ -185,30 +185,30 @@ describe("og version param", () => {
   });
 
   it("accepts a valid v on the list, tag, and home routes", async () => {
-    const search = await ogGet(`${BASE}/search.webp?search=P1&v=v1_a`);
+    const search = await openGraphGet(`${BASE}/search.webp?search=P1&v=v1_a`);
     expectWebpResponse(search, 1, 86400);
-    const tag = await ogGet(`${BASE}/tag/1.webp?v=tag_v-1`);
+    const tag = await openGraphGet(`${BASE}/tag/1.webp?v=tag_v-1`);
     expectWebpResponse(tag, 1, 86400);
-    const home = await ogGet(`${BASE}/home.webp?v=home_v-1`);
+    const home = await openGraphGet(`${BASE}/home.webp?v=home_v-1`);
     expectWebpResponse(home, 1, 43200);
   });
 });
 
-describe("og routes are session-free", () => {
-  it("sets no cookie on any og route response", async () => {
+describe("OpenGraph routes are session-free", () => {
+  it("sets no cookie on any OpenGraph route response", async () => {
     for (const path of [
       `${BASE}/poll/1.webp`,
       `${BASE}/search.webp?search=P1`,
       `${BASE}/tag/1.webp`,
       `${BASE}/home.webp`,
     ]) {
-      const res = await ogGet(path);
+      const res = await openGraphGet(path);
       expect(res.status).toBe(200);
       expect(res.headers["set-cookie"]).toBeUndefined();
     }
   });
 
-  it("still sets a session cookie on non-og routes", async () => {
+  it("still sets a session cookie on non-OpenGraph routes", async () => {
     const res = await request(app).get("/api/v1/health");
     expect(res.status).toBe(200);
     expect(res.headers["set-cookie"]).toBeDefined();

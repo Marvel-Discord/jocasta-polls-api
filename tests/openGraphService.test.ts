@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { RenderedImage, SatoriElement } from "@/og/render";
+import type { RenderedImage, SatoriElement } from "@/opengraph/render";
 import {
-  type OgHomeInput,
-  type OgListInput,
-  type OgPollInput,
-  getOgHome,
-  getOgList,
-  getOgPoll,
-  invalidateOg,
-  ogCacheTtlSeconds,
-  OG_RENDER_WIDTH,
-  renderOg,
-  warmOg,
-} from "@/og/service";
+  type OpenGraphHomeInput,
+  type OpenGraphListInput,
+  type OpenGraphPollInput,
+  getOpenGraphHome,
+  getOpenGraphList,
+  getOpenGraphPoll,
+  invalidateOpenGraphCache,
+  openGraphCacheTtlSeconds,
+  OPEN_GRAPH_RENDER_WIDTH,
+  renderOpenGraph,
+  warmOpenGraph,
+} from "@/opengraph/service";
 import { FIXTURE_POLLS, type FixturePoll } from "./fixtures";
 
 // Controllable renderElement passthrough: tests that need to pin rendered
@@ -23,8 +23,8 @@ const renderHook = vi.hoisted(() => ({
   fn: null as null | ((width: number) => Promise<RenderedImage>),
 }));
 
-vi.mock("@/og/render", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/render")>();
+vi.mock("@/opengraph/render", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/render")>();
   return {
     ...actual,
     renderElement: (
@@ -54,7 +54,7 @@ beforeEach(() => {
   FIXTURE_POLLS.push(...PRISTINE_POLLS.map((poll) => ({ ...poll })));
 });
 
-function pollInput(id: number): OgPollInput {
+function pollInput(id: number): OpenGraphPollInput {
   return {
     id,
     question: `Question ${id}`,
@@ -68,9 +68,9 @@ function pollInput(id: number): OgPollInput {
   };
 }
 
-describe("getOgPoll", () => {
+describe("getOpenGraphPoll", () => {
   it("assembles a published poll with vote totals and tag info", async () => {
-    expect(await getOgPoll(1)).toEqual({
+    expect(await getOpenGraphPoll(1)).toEqual({
       id: 1,
       question: "P1 published visible voting",
       showQuestion: true,
@@ -81,24 +81,24 @@ describe("getOgPoll", () => {
       isNew: false,
       startTime: PRISTINE_POLLS[0].start_time,
     });
-    expect((await getOgPoll(2))?.totalVotes).toBe(2);
+    expect((await getOpenGraphPoll(2))?.totalVotes).toBe(2);
   });
 
   it("returns null for unpublished, draft, and unknown polls", async () => {
-    expect(await getOgPoll(3)).toBeNull();
-    expect(await getOgPoll(6)).toBeNull();
-    expect(await getOgPoll(999)).toBeNull();
+    expect(await getOpenGraphPoll(3)).toBeNull();
+    expect(await getOpenGraphPoll(6)).toBeNull();
+    expect(await getOpenGraphPoll(999)).toBeNull();
   });
 
   it("flags polls started within the last 48 hours as new", async () => {
     FIXTURE_POLLS[0].start_time = new Date(Date.now() - 3600 * 1000);
-    expect((await getOgPoll(1))?.isNew).toBe(true);
+    expect((await getOpenGraphPoll(1))?.isNew).toBe(true);
   });
 });
 
-describe("getOgList", () => {
+describe("getOpenGraphList", () => {
   it("assembles a search list with totals and entries", async () => {
-    const list = await getOgList({ search: "P1", order: "newest" });
+    const list = await getOpenGraphList({ search: "P1", order: "newest" });
     expect(list?.mode).toBe("search");
     expect(list?.query).toBe("P1");
     expect(list?.tag).toBeUndefined();
@@ -116,7 +116,7 @@ describe("getOgList", () => {
   });
 
   it("resolves merged search+tag lists with tag info", async () => {
-    const list = await getOgList({ search: "zephyr", tag: 1, order: "newest" });
+    const list = await getOpenGraphList({ search: "zephyr", tag: 1, order: "newest" });
     expect(list?.mode).toBe("search");
     expect(list?.query).toBe("zephyr");
     expect(list?.tag).toEqual({ name: "T1 persistent tag", colour: null });
@@ -125,7 +125,7 @@ describe("getOgList", () => {
   });
 
   it("maps oldest to time/asc for tag browse", async () => {
-    const list = await getOgList({ tag: 1, order: "oldest" });
+    const list = await getOpenGraphList({ tag: 1, order: "oldest" });
     expect(list?.mode).toBe("tag");
     expect(list?.query).toBeUndefined();
     expect(list?.tag).toEqual({ name: "T1 persistent tag", colour: null });
@@ -134,17 +134,17 @@ describe("getOgList", () => {
   });
 
   it("maps most_votes to votes/desc", async () => {
-    const list = await getOgList({ tag: 1, order: "most_votes" });
+    const list = await getOpenGraphList({ tag: 1, order: "most_votes" });
     expect(list?.entries.map((entry) => entry.id)).toEqual([1, 2, 5]);
   });
 
   it("maps least_votes to votes/asc", async () => {
-    const list = await getOgList({ tag: 1, order: "least_votes" });
+    const list = await getOpenGraphList({ tag: 1, order: "least_votes" });
     expect(list?.entries.map((entry) => entry.id)).toEqual([5, 2, 1]);
   });
 
   it("falls back to a #id pill name for an unknown tag", async () => {
-    const list = await getOgList({ tag: 999, order: "newest" });
+    const list = await getOpenGraphList({ tag: 999, order: "newest" });
     expect(list?.mode).toBe("tag");
     expect(list?.tag).toEqual({ name: "#999", colour: null });
     expect(list?.total).toBe(0);
@@ -152,9 +152,9 @@ describe("getOgList", () => {
   });
 });
 
-describe("getOgHome", () => {
+describe("getOpenGraphHome", () => {
   it("assembles the home card from the newest published polls", async () => {
-    const home = await getOgHome();
+    const home = await getOpenGraphHome();
     expect(home?.featured.id).toBe(4);
     expect(home?.featured.totalVotes).toBe(1);
     expect(home?.featured.tag).toEqual({
@@ -166,31 +166,31 @@ describe("getOgHome", () => {
 
   it("returns null when no polls are published", async () => {
     FIXTURE_POLLS.length = 0;
-    expect(await getOgHome()).toBeNull();
+    expect(await getOpenGraphHome()).toBeNull();
   });
 });
 
-describe("renderOg", () => {
+describe("renderOpenGraph", () => {
   it("renders a poll card at the requested width with the height floor", async () => {
-    const rendered = await renderOg("poll", pollInput(101), RENDER_WIDTH);
+    const rendered = await renderOpenGraph("poll", pollInput(101), RENDER_WIDTH);
     expect(rendered.width).toBe(RENDER_WIDTH);
     expect(rendered.height).toBeGreaterThanOrEqual(POLL_MIN_HEIGHT);
     expectWebpHeader(rendered.image);
   });
 
   it("renders list, home, and brand cards without the height floor", async () => {
-    const list: OgListInput = {
+    const list: OpenGraphListInput = {
       mode: "search",
       query: "zephyr",
       order: "newest",
       total: 0,
       entries: [],
     };
-    const listRendered = await renderOg("search", list, RENDER_WIDTH);
+    const listRendered = await renderOpenGraph("search", list, RENDER_WIDTH);
     expect(listRendered.width).toBe(RENDER_WIDTH);
     expect(listRendered.height).toBeGreaterThan(0);
 
-    const homeRendered = await renderOg(
+    const homeRendered = await renderOpenGraph(
       "home",
       { featured: pollInput(106), recent: [] },
       RENDER_WIDTH,
@@ -198,33 +198,33 @@ describe("renderOg", () => {
     expect(homeRendered.width).toBe(RENDER_WIDTH);
     expect(homeRendered.height).toBeGreaterThan(0);
 
-    const brandRendered = await renderOg("brand", null, RENDER_WIDTH);
+    const brandRendered = await renderOpenGraph("brand", null, RENDER_WIDTH);
     expect(brandRendered.width).toBe(RENDER_WIDTH);
     expect(brandRendered.height).toBeGreaterThan(0);
   });
 
   it("returns the identical rendered image for a repeated key", async () => {
-    const first = await renderOg("poll", pollInput(102), RENDER_WIDTH);
-    const second = await renderOg("poll", pollInput(102), RENDER_WIDTH);
+    const first = await renderOpenGraph("poll", pollInput(102), RENDER_WIDTH);
+    const second = await renderOpenGraph("poll", pollInput(102), RENDER_WIDTH);
     expect(second.image).toBe(first.image);
   });
 
   it("dedupes concurrent renders for the same key", async () => {
     const [a, b] = await Promise.all([
-      renderOg("poll", pollInput(103), RENDER_WIDTH),
-      renderOg("poll", pollInput(103), RENDER_WIDTH),
+      renderOpenGraph("poll", pollInput(103), RENDER_WIDTH),
+      renderOpenGraph("poll", pollInput(103), RENDER_WIDTH),
     ]);
     expect(a.image).toBe(b.image);
   });
 
   it("renders distinct keys independently", async () => {
-    const a = await renderOg("poll", pollInput(104), RENDER_WIDTH);
-    const b = await renderOg("poll", pollInput(105), RENDER_WIDTH);
+    const a = await renderOpenGraph("poll", pollInput(104), RENDER_WIDTH);
+    const b = await renderOpenGraph("poll", pollInput(105), RENDER_WIDTH);
     expect(b.image).not.toBe(a.image);
   });
 });
 
-describe("ogCacheTtlSeconds", () => {
+describe("openGraphCacheTtlSeconds", () => {
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const DAY = 24 * HOUR;
@@ -235,56 +235,56 @@ describe("ogCacheTtlSeconds", () => {
   }
 
   it("maps ages below two hours to the 5-minute tier", () => {
-    expect(ogCacheTtlSeconds([ago(0)], undefined, NOW)).toBe(300);
-    expect(ogCacheTtlSeconds([ago(2 * HOUR - 1000)], undefined, NOW)).toBe(300);
+    expect(openGraphCacheTtlSeconds([ago(0)], undefined, NOW)).toBe(300);
+    expect(openGraphCacheTtlSeconds([ago(2 * HOUR - 1000)], undefined, NOW)).toBe(300);
   });
 
   it("treats exactly two hours as the 15-minute tier", () => {
-    expect(ogCacheTtlSeconds([ago(2 * HOUR)], undefined, NOW)).toBe(900);
+    expect(openGraphCacheTtlSeconds([ago(2 * HOUR)], undefined, NOW)).toBe(900);
   });
 
   it("treats exactly 24 hours as the 2-hour tier", () => {
-    expect(ogCacheTtlSeconds([ago(DAY)], undefined, NOW)).toBe(7200);
+    expect(openGraphCacheTtlSeconds([ago(DAY)], undefined, NOW)).toBe(7200);
   });
 
   it("treats exactly seven days as the 24-hour tier", () => {
-    expect(ogCacheTtlSeconds([ago(7 * DAY)], undefined, NOW)).toBe(86400);
+    expect(openGraphCacheTtlSeconds([ago(7 * DAY)], undefined, NOW)).toBe(86400);
   });
 
   it("maps negative ages to the 5-minute tier", () => {
     expect(
-      ogCacheTtlSeconds([new Date(NOW.getTime() + HOUR)], undefined, NOW),
+      openGraphCacheTtlSeconds([new Date(NOW.getTime() + HOUR)], undefined, NOW),
     ).toBe(300);
   });
 
   it("returns 86400 for no polls or all-null start times", () => {
-    expect(ogCacheTtlSeconds([], undefined, NOW)).toBe(86400);
-    expect(ogCacheTtlSeconds([null, null], undefined, NOW)).toBe(86400);
+    expect(openGraphCacheTtlSeconds([], undefined, NOW)).toBe(86400);
+    expect(openGraphCacheTtlSeconds([null, null], undefined, NOW)).toBe(86400);
   });
 
   it("skips null start times when picking the minimum age", () => {
-    expect(ogCacheTtlSeconds([null, ago(30 * DAY)], undefined, NOW)).toBe(
+    expect(openGraphCacheTtlSeconds([null, ago(30 * DAY)], undefined, NOW)).toBe(
       86400,
     );
   });
 
   it("uses the minimum age across polls", () => {
     expect(
-      ogCacheTtlSeconds([ago(30 * DAY), ago(30 * MIN)], undefined, NOW),
+      openGraphCacheTtlSeconds([ago(30 * DAY), ago(30 * MIN)], undefined, NOW),
     ).toBe(300);
     expect(
-      ogCacheTtlSeconds([ago(30 * DAY), ago(3 * HOUR)], undefined, NOW),
+      openGraphCacheTtlSeconds([ago(30 * DAY), ago(3 * HOUR)], undefined, NOW),
     ).toBe(900);
   });
 
   it("caps the tier via min without raising it", () => {
-    expect(ogCacheTtlSeconds([ago(30 * DAY)], 43200, NOW)).toBe(43200);
-    expect(ogCacheTtlSeconds([ago(30 * MIN)], 43200, NOW)).toBe(300);
-    expect(ogCacheTtlSeconds([ago(30 * HOUR)], 43200, NOW)).toBe(7200);
+    expect(openGraphCacheTtlSeconds([ago(30 * DAY)], 43200, NOW)).toBe(43200);
+    expect(openGraphCacheTtlSeconds([ago(30 * MIN)], 43200, NOW)).toBe(300);
+    expect(openGraphCacheTtlSeconds([ago(30 * HOUR)], 43200, NOW)).toBe(7200);
   });
 });
 
-describe("renderOg cache TTL selection", () => {
+describe("renderOpenGraph cache TTL selection", () => {
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
   const DAY = 24 * HOUR;
@@ -314,7 +314,7 @@ describe("renderOg cache TTL selection", () => {
         ...pollInput(601),
         startTime: new Date(Date.now() - ageMs),
       };
-      const rendered = await renderOg("poll", input, RENDER_WIDTH);
+      const rendered = await renderOpenGraph("poll", input, RENDER_WIDTH);
       expect(rendered.cacheTtlSeconds).toBe(ttl);
     }
   });
@@ -324,19 +324,19 @@ describe("renderOg cache TTL selection", () => {
       ...pollInput(602),
       startTime: new Date(Date.now() - 30 * MIN),
     };
-    const fresh = await renderOg("poll", freshInput, RENDER_WIDTH);
+    const fresh = await renderOpenGraph("poll", freshInput, RENDER_WIDTH);
     expect(fresh.cacheTtlSeconds).toBe(300);
     const agedInput = {
       ...pollInput(602),
       startTime: new Date(Date.now() - 30 * DAY),
     };
-    const aged = await renderOg("poll", agedInput, RENDER_WIDTH);
+    const aged = await renderOpenGraph("poll", agedInput, RENDER_WIDTH);
     expect(aged.cacheTtlSeconds).toBe(86400);
     expect(aged.image).toBe(fresh.image);
   });
 
   it("tiers list cards by the minimum age across entries", async () => {
-    const list: OgListInput = {
+    const list: OpenGraphListInput = {
       mode: "search",
       query: "loki",
       order: "newest",
@@ -358,23 +358,23 @@ describe("renderOg cache TTL selection", () => {
         },
       ],
     };
-    const rendered = await renderOg("search", list, RENDER_WIDTH);
+    const rendered = await renderOpenGraph("search", list, RENDER_WIDTH);
     expect(rendered.cacheTtlSeconds).toBe(300);
   });
 
   it("returns 86400 for a list with no entries", async () => {
-    const list: OgListInput = {
+    const list: OpenGraphListInput = {
       mode: "tag",
       order: "newest",
       total: 0,
       entries: [],
     };
-    const rendered = await renderOg("tag", list, RENDER_WIDTH);
+    const rendered = await renderOpenGraph("tag", list, RENDER_WIDTH);
     expect(rendered.cacheTtlSeconds).toBe(86400);
   });
 
   it("caps the home card at 43200 when every poll is old", async () => {
-    const home: OgHomeInput = {
+    const home: OpenGraphHomeInput = {
       featured: {
         ...pollInput(621),
         startTime: new Date(Date.now() - 30 * DAY),
@@ -389,12 +389,12 @@ describe("renderOg cache TTL selection", () => {
         },
       ],
     };
-    const rendered = await renderOg("home", home, RENDER_WIDTH);
+    const rendered = await renderOpenGraph("home", home, RENDER_WIDTH);
     expect(rendered.cacheTtlSeconds).toBe(43200);
   });
 
   it("uses the minimum age for the home card when a poll is fresh", async () => {
-    const home: OgHomeInput = {
+    const home: OpenGraphHomeInput = {
       featured: {
         ...pollInput(623),
         startTime: new Date(Date.now() - 30 * DAY),
@@ -409,40 +409,40 @@ describe("renderOg cache TTL selection", () => {
         },
       ],
     };
-    const rendered = await renderOg("home", home, RENDER_WIDTH);
+    const rendered = await renderOpenGraph("home", home, RENDER_WIDTH);
     expect(rendered.cacheTtlSeconds).toBe(300);
   });
 
   it("returns 86400 for the brand fallback", async () => {
-    const rendered = await renderOg("brand", null, RENDER_WIDTH);
+    const rendered = await renderOpenGraph("brand", null, RENDER_WIDTH);
     expect(rendered.cacheTtlSeconds).toBe(86400);
   });
 });
 
-describe("invalidateOg", () => {
+describe("invalidateOpenGraphCache", () => {
   afterEach(() => {
     renderHook.fn = null;
   });
 
   it("re-renders a previously cached key after invalidation", async () => {
-    const first = await renderOg("poll", pollInput(201), RENDER_WIDTH);
-    const cached = await renderOg("poll", pollInput(201), RENDER_WIDTH);
+    const first = await renderOpenGraph("poll", pollInput(201), RENDER_WIDTH);
+    const cached = await renderOpenGraph("poll", pollInput(201), RENDER_WIDTH);
     expect(cached.image).toBe(first.image);
 
-    invalidateOg();
+    invalidateOpenGraphCache();
 
-    const reRendered = await renderOg("poll", pollInput(201), RENDER_WIDTH);
+    const reRendered = await renderOpenGraph("poll", pollInput(201), RENDER_WIDTH);
     expect(reRendered.image).not.toBe(first.image);
   });
 
   it("does not join a stale in-flight render and never caches its result", async () => {
-    const stale = renderOg("poll", pollInput(301), RENDER_WIDTH);
-    invalidateOg();
-    const fresh = await renderOg("poll", pollInput(301), RENDER_WIDTH);
+    const stale = renderOpenGraph("poll", pollInput(301), RENDER_WIDTH);
+    invalidateOpenGraphCache();
+    const fresh = await renderOpenGraph("poll", pollInput(301), RENDER_WIDTH);
     const staleResult = await stale;
 
     expect(fresh.image).not.toBe(staleResult.image);
-    const cached = await renderOg("poll", pollInput(301), RENDER_WIDTH);
+    const cached = await renderOpenGraph("poll", pollInput(301), RENDER_WIDTH);
     expect(cached.image).toBe(fresh.image);
   });
 
@@ -453,9 +453,9 @@ describe("invalidateOg", () => {
       height: 315,
       renderMs: 0,
     });
-    await renderOg("poll", pollInput(401), RENDER_WIDTH);
+    await renderOpenGraph("poll", pollInput(401), RENDER_WIDTH);
 
-    invalidateOg();
+    invalidateOpenGraphCache();
 
     renderHook.fn = async (width) => ({
       image: Buffer.alloc(1024),
@@ -463,18 +463,18 @@ describe("invalidateOg", () => {
       height: 315,
       renderMs: 0,
     });
-    const first = await renderOg("poll", pollInput(402), RENDER_WIDTH);
-    await renderOg("poll", pollInput(403), RENDER_WIDTH);
-    const again = await renderOg("poll", pollInput(402), RENDER_WIDTH);
+    const first = await renderOpenGraph("poll", pollInput(402), RENDER_WIDTH);
+    await renderOpenGraph("poll", pollInput(403), RENDER_WIDTH);
+    const again = await renderOpenGraph("poll", pollInput(402), RENDER_WIDTH);
 
     expect(again.image).toBe(first.image);
   });
 });
 
-describe("warmOg", () => {
+describe("warmOpenGraph", () => {
   afterEach(() => {
     renderHook.fn = null;
-    invalidateOg();
+    invalidateOpenGraphCache();
   });
 
   it("pre-renders the poll card and home graphic at the served width", async () => {
@@ -484,9 +484,9 @@ describe("warmOg", () => {
       return { image: Buffer.alloc(8), width, height: 315, renderMs: 1 };
     };
 
-    warmOg(1); // fixture poll 1 is published
+    warmOpenGraph(1); // fixture poll 1 is published
     await vi.waitFor(() =>
-      expect(widths).toEqual([OG_RENDER_WIDTH, OG_RENDER_WIDTH]),
+      expect(widths).toEqual([OPEN_GRAPH_RENDER_WIDTH, OPEN_GRAPH_RENDER_WIDTH]),
     );
   });
 
@@ -495,8 +495,8 @@ describe("warmOg", () => {
       throw new Error("render boom");
     };
 
-    expect(() => warmOg(1)).not.toThrow();
-    // Let the background chain settle: if warmOg leaked the rejection,
+    expect(() => warmOpenGraph(1)).not.toThrow();
+    // Let the background chain settle: if warmOpenGraph leaked the rejection,
     // vitest would fail the run with an unhandled error.
     await new Promise((resolve) => setTimeout(resolve, 25));
   });

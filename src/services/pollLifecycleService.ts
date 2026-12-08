@@ -1,7 +1,7 @@
 import { prisma } from "@/client";
 import { BadRequestError, NotFoundError } from "@/errors";
 import { moduleLogger } from "@/logger";
-import { invalidateOg } from "@/og/renderCache";
+import { invalidateOpenGraphCache } from "@/opengraph/renderCache";
 import {
   POLL_WITH_VOTES_INCLUDE,
   serializePoll,
@@ -78,7 +78,7 @@ export async function publishPoll(
     include: POLL_WITH_VOTES_INCLUDE,
   });
   emitBotEvent("polls", "update", pollId);
-  invalidateOg();
+  invalidateOpenGraphCache();
   logger.info(`Published poll ${pollId} as num ${tag.current_num}`);
   return serializePoll(updated);
 }
@@ -105,7 +105,7 @@ export async function crosspostPoll(
     include: POLL_WITH_VOTES_INCLUDE,
   });
   emitBotEvent("polls", "update", pollId);
-  invalidateOg();
+  invalidateOpenGraphCache();
   logger.info(`Crossposted poll ${pollId} to message ${messageId}`);
   return serializePoll(updated);
 }

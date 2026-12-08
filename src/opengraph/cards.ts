@@ -1,8 +1,8 @@
-import type { ArtworkSlot } from "@/og/artwork";
-import { getLogoSrc } from "@/og/logo";
-import { BASE_WIDTH, type SatoriElement } from "@/og/render";
+import type { ArtworkSlot } from "@/opengraph/artwork";
+import { getLogoSrc } from "@/opengraph/logo";
+import { BASE_WIDTH, type SatoriElement } from "@/opengraph/render";
 
-export interface OgPollInput {
+export interface OpenGraphPollInput {
   id: number;
   question: string;
   showQuestion: boolean;
@@ -14,7 +14,7 @@ export interface OgPollInput {
   startTime: Date | null;
 }
 
-export interface OgListEntry {
+export interface OpenGraphListEntry {
   id: number;
   question: string;
   tag: { name: string; colour: number | null } | null;
@@ -22,21 +22,21 @@ export interface OgListEntry {
   startTime: Date | null;
 }
 
-export interface OgListInput {
+export interface OpenGraphListInput {
   mode: "search" | "tag";
   query?: string;
   tag?: { name: string; colour: number | null };
   order: "newest" | "oldest" | "most_votes" | "least_votes";
   total: number;
-  entries: OgListEntry[];
+  entries: OpenGraphListEntry[];
 }
 
-export interface OgHomeInput {
-  featured: OgPollInput;
-  recent: OgListEntry[];
+export interface OpenGraphHomeInput {
+  featured: OpenGraphPollInput;
+  recent: OpenGraphListEntry[];
 }
 
-type OgTag = { name: string; colour: number | null } | null | undefined;
+type OpenGraphTag = { name: string; colour: number | null } | null | undefined;
 
 const CARD_BG = "#2b2c2f";
 const BODY = "#eeeef0";
@@ -51,13 +51,13 @@ const OUTLINE_COLOR = "#161618";
 // inside our transparent corner cutouts (63 base = 105px at the 2000px render).
 const CARD_RADIUS = 63;
 const CARD_PAD = 24;
-const POLL_Q_CAP = 150;
+const POLL_QUESTION_CAP = 150;
 const SEARCH_TITLE_CAP = 60;
-const SEARCH_Q_CAP = 64;
-const TAG_Q_CAP = 80;
-const HOME_Q_CAP = 75;
+const SEARCH_QUESTION_CAP = 64;
+const TAG_QUESTION_CAP = 80;
+const HOME_QUESTION_CAP = 75;
 const HOME_TAGLINE = "Vote on Marvel polls — created by the Marvel Discord";
-const ORDER_LABELS: Record<OgListInput["order"], string> = {
+const ORDER_LABELS: Record<OpenGraphListInput["order"], string> = {
   newest: "newest first",
   oldest: "oldest first",
   most_votes: "most votes first",
@@ -74,49 +74,54 @@ export function cardContentWidth(width: number): number {
 const brandLogoSrc = await getLogoSrc(META).catch(() => null);
 const homeLogoSrc = await getLogoSrc(BODY).catch(() => null);
 
-function truncate(s: string, max: number): string {
-  const t = String(s ?? "");
-  if (t.length <= max) return t;
-  return `${t.slice(0, max - 1).replace(/\s+$/, "")}…`;
+function truncate(text: string, max: number): string {
+  const str = String(text ?? "");
+  if (str.length <= max) return str;
+  return `${str.slice(0, max - 1).replace(/\s+$/, "")}…`;
 }
 
-function stripMarkdown(s: string): string {
-  return String(s ?? "").replace(/[*_#`]/g, "");
+function stripMarkdown(text: string): string {
+  return String(text ?? "").replace(/[*_#`]/g, "");
 }
 
-function stripMentions(s: string): string {
-  return String(s ?? "").replace(/<@!?(\d+)>/g, "@user");
+function stripMentions(text: string): string {
+  return String(text ?? "").replace(/<@!?(\d+)>/g, "@user");
 }
 
-function normWs(s: string): string {
-  return String(s ?? "")
+function normalizeWhitespace(text: string): string {
+  return String(text ?? "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function cleanQuestion(s: string, cap: number): string {
-  return truncate(stripMarkdown(stripMentions(normWs(s))), cap);
+function cleanQuestion(question: string, cap: number): string {
+  return truncate(
+    stripMarkdown(stripMentions(normalizeWhitespace(question))),
+    cap,
+  );
 }
 
-function hexFromInt(n: number): string {
-  return `#${Number(n).toString(16).padStart(6, "0")}`;
+function hexFromInt(colourInt: number): string {
+  return `#${Number(colourInt).toString(16).padStart(6, "0")}`;
 }
 
-function contrastFg(hex: string): string {
-  const r = Number.parseInt(hex.slice(1, 3), 16);
-  const g = Number.parseInt(hex.slice(3, 5), 16);
-  const b = Number.parseInt(hex.slice(5, 7), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 128 ? "#000000" : "#ffffff";
+function contrastForeground(hex: string): string {
+  const red = Number.parseInt(hex.slice(1, 3), 16);
+  const green = Number.parseInt(hex.slice(3, 5), 16);
+  const blue = Number.parseInt(hex.slice(5, 7), 16);
+  return (red * 299 + green * 587 + blue * 114) / 1000 > 128
+    ? "#000000"
+    : "#ffffff";
 }
 
-function tagInfo(tag: OgTag): { name: string; hex: string } {
+function tagInfo(tag: OpenGraphTag): { name: string; hex: string } {
   return {
     name: tag?.name || "poll",
     hex: tag != null && tag.colour != null ? hexFromInt(tag.colour) : RED,
   };
 }
 
-function box(
+function boxElement(
   style: Record<string, unknown>,
   children?: SatoriElement[],
 ): SatoriElement {
@@ -125,14 +130,20 @@ function box(
     : { type: "div", props: { style } };
 }
 
-function txt(text: string, style: Record<string, unknown>): SatoriElement {
+function textElement(
+  text: string,
+  style: Record<string, unknown>,
+): SatoriElement {
   return {
     type: "div",
     props: { style: { display: "flex", ...style }, children: [text] },
   };
 }
 
-function img(src: string, style: Record<string, unknown>): SatoriElement {
+function imageElement(
+  src: string,
+  style: Record<string, unknown>,
+): SatoriElement {
   return { type: "img", props: { src, style } };
 }
 
@@ -140,35 +151,35 @@ function votesLine(totalVotes: number): string {
   return `${totalVotes.toLocaleString("en-US")} votes`;
 }
 
-function pill(
+function statusPillElement(
   text: string,
   bg: string,
   fg: string,
-  f: number,
+  scaleFactor: number,
   opts?: { flexShrink?: boolean },
 ): SatoriElement {
   const style: Record<string, unknown> = {
     display: "flex",
     background: bg,
     color: fg,
-    fontSize: 13 * f,
+    fontSize: 13 * scaleFactor,
     fontWeight: 600,
     lineHeight: 1.2,
-    paddingTop: 5 * f,
-    paddingBottom: 5 * f,
-    paddingLeft: 8 * f,
-    paddingRight: 8 * f,
+    paddingTop: 5 * scaleFactor,
+    paddingBottom: 5 * scaleFactor,
+    paddingLeft: 8 * scaleFactor,
+    paddingRight: 8 * scaleFactor,
     borderRadius: 9999,
-    letterSpacing: `${0.3 * f}px`,
+    letterSpacing: `${0.3 * scaleFactor}px`,
   };
   if (opts?.flexShrink) style.flexShrink = 0;
   return { type: "div", props: { style, children: [text] } };
 }
 
-function bigPill(
+function bigTagPillElement(
   name: string,
   hex: string,
-  f: number,
+  scaleFactor: number,
   alignSelf?: string,
 ): SatoriElement {
   return {
@@ -178,14 +189,14 @@ function bigPill(
         display: "flex",
         ...(alignSelf ? { alignSelf } : {}),
         background: hex,
-        color: contrastFg(hex),
-        fontSize: 30 * f,
+        color: contrastForeground(hex),
+        fontSize: 30 * scaleFactor,
         fontWeight: 600,
         lineHeight: 1.2,
-        paddingTop: 8 * f,
-        paddingBottom: 8 * f,
-        paddingLeft: 20 * f,
-        paddingRight: 20 * f,
+        paddingTop: 8 * scaleFactor,
+        paddingBottom: 8 * scaleFactor,
+        paddingLeft: 20 * scaleFactor,
+        paddingRight: 20 * scaleFactor,
         borderRadius: 9999,
         flexShrink: 0,
       },
@@ -194,31 +205,31 @@ function bigPill(
   };
 }
 
-function brandGroup(f: number): SatoriElement {
+function brandGroup(scaleFactor: number): SatoriElement {
   const children: SatoriElement[] = [
-    txt(BRAND_TEXT, {
+    textElement(BRAND_TEXT, {
       color: META,
-      fontSize: 13 * f,
+      fontSize: 13 * scaleFactor,
       fontWeight: 400,
       lineHeight: 1.2,
     }),
   ];
   if (brandLogoSrc) {
     children.push(
-      img(brandLogoSrc, {
-        width: 24 * f,
-        height: 24 * f,
-        marginTop: 3 * f,
-        marginBottom: 3 * f,
+      imageElement(brandLogoSrc, {
+        width: 24 * scaleFactor,
+        height: 24 * scaleFactor,
+        marginTop: 3 * scaleFactor,
+        marginBottom: 3 * scaleFactor,
       }),
     );
   }
-  return box(
+  return boxElement(
     {
       display: "flex",
       flexDirection: "row",
       alignItems: "center",
-      gap: 8 * f,
+      gap: 8 * scaleFactor,
       flexShrink: 0,
     },
     children,
@@ -226,33 +237,33 @@ function brandGroup(f: number): SatoriElement {
 }
 
 function entryRow(
-  e: OgListEntry,
+  entry: OpenGraphListEntry,
   index: number,
-  f: number,
-  opts: { qCap: number; withTag: boolean },
+  scaleFactor: number,
+  opts: { questionCap: number; withTag: boolean },
 ): SatoriElement {
-  const info = tagInfo(e.tag);
-  const question = cleanQuestion(e.question, opts.qCap);
+  const info = tagInfo(entry.tag);
+  const question = cleanQuestion(entry.question, opts.questionCap);
   const kids: SatoriElement[] = [
-    txt(`${index + 1}.`, {
-      width: 44 * f,
+    textElement(`${index + 1}.`, {
+      width: 44 * scaleFactor,
       flexShrink: 0,
       color: META,
       opacity: 0.5,
-      fontSize: 22 * f,
+      fontSize: 22 * scaleFactor,
       fontWeight: 800,
       lineHeight: 1.2,
     }),
-    txt(question, {
+    textElement(question, {
       color: BODY,
-      fontSize: 26 * f,
+      fontSize: 26 * scaleFactor,
       fontWeight: 600,
       lineHeight: 1.2,
       whiteSpace: "nowrap",
       overflow: "hidden",
       flexShrink: 1,
     }),
-    box({ display: "flex", flexGrow: 1, flexShrink: 1 }),
+    boxElement({ display: "flex", flexGrow: 1, flexShrink: 1 }),
   ];
   if (opts.withTag) {
     kids.push({
@@ -261,16 +272,16 @@ function entryRow(
         style: {
           display: "flex",
           background: info.hex,
-          color: contrastFg(info.hex),
-          fontSize: 12 * f,
+          color: contrastForeground(info.hex),
+          fontSize: 12 * scaleFactor,
           fontWeight: 600,
           lineHeight: 1.2,
-          paddingTop: 4 * f,
-          paddingBottom: 4 * f,
-          paddingLeft: 10 * f,
-          paddingRight: 10 * f,
+          paddingTop: 4 * scaleFactor,
+          paddingBottom: 4 * scaleFactor,
+          paddingLeft: 10 * scaleFactor,
+          paddingRight: 10 * scaleFactor,
           borderRadius: 9999,
-          letterSpacing: `${0.3 * f}px`,
+          letterSpacing: `${0.3 * scaleFactor}px`,
           flexShrink: 0,
         },
         children: [info.name],
@@ -278,107 +289,110 @@ function entryRow(
     });
   }
   kids.push(
-    txt(votesLine(e.totalVotes), {
+    textElement(votesLine(entry.totalVotes), {
       color: META,
-      fontSize: 14 * f,
+      fontSize: 14 * scaleFactor,
       fontWeight: 400,
       lineHeight: 1.2,
       flexShrink: 0,
     }),
   );
-  return box(
+  return boxElement(
     {
       display: "flex",
       flexDirection: "row",
       alignItems: "center",
-      gap: 12 * f,
-      minHeight: 48 * f,
+      gap: 12 * scaleFactor,
+      minHeight: 48 * scaleFactor,
       flexShrink: 0,
     },
     kids,
   );
 }
 
-function listMetaLine(total: number, order: OgListInput["order"]): string {
+function listMetaLine(
+  total: number,
+  order: OpenGraphListInput["order"],
+): string {
   const noun = total === 1 ? "poll" : "polls";
   return `${total.toLocaleString("en-US")} ${noun} · ${ORDER_LABELS[order]}`;
 }
 
-function listDivider(f: number): SatoriElement {
-  return box({
+function listDivider(scaleFactor: number): SatoriElement {
+  return boxElement({
     display: "flex",
-    height: 2 * f,
+    height: 2 * scaleFactor,
     background: SEP,
-    marginTop: 8 * f,
-    marginBottom: 8 * f,
+    marginTop: 8 * scaleFactor,
+    marginBottom: 8 * scaleFactor,
     flexShrink: 0,
   });
 }
 
-function homeHeader(f: number): SatoriElement {
+function homeHeader(scaleFactor: number): SatoriElement {
   const children: SatoriElement[] = [];
   if (homeLogoSrc) {
     children.push(
-      img(homeLogoSrc, {
-        width: 32 * f,
-        height: 32 * f,
-        marginTop: 4 * f,
-        marginBottom: 4 * f,
+      imageElement(homeLogoSrc, {
+        width: 32 * scaleFactor,
+        height: 32 * scaleFactor,
+        marginTop: 4 * scaleFactor,
+        marginBottom: 4 * scaleFactor,
         flexShrink: 0,
       }),
     );
   }
   children.push(
-    txt("Marvel Discord Polls", {
+    textElement("Marvel Discord Polls", {
       fontFamily: "Mona Sans Expanded",
       fontWeight: 700,
       color: BODY,
-      fontSize: 36 * f,
+      fontSize: 36 * scaleFactor,
       lineHeight: 1.2,
       flexShrink: 1,
     }),
   );
-  return box(
+  return boxElement(
     {
       display: "flex",
       flexDirection: "row",
       alignItems: "center",
-      gap: 16 * f,
+      gap: 16 * scaleFactor,
       flexShrink: 0,
     },
     children,
   );
 }
 
-function homeSeparator(f: number): SatoriElement {
-  return box({
+function homeSeparator(scaleFactor: number): SatoriElement {
+  return boxElement({
     display: "flex",
-    height: 2 * f,
+    height: 2 * scaleFactor,
     background: SEP,
-    marginTop: 16 * f,
-    marginBottom: 16 * f,
+    marginTop: 16 * scaleFactor,
+    marginBottom: 16 * scaleFactor,
     flexShrink: 0,
   });
 }
 
-function sectionLabel(text: string, f: number): SatoriElement {
-  return txt(text, {
+function sectionLabel(text: string, scaleFactor: number): SatoriElement {
+  return textElement(text, {
     color: META,
-    fontSize: 15 * f,
+    fontSize: 15 * scaleFactor,
     fontWeight: 600,
     lineHeight: 1.2,
-    letterSpacing: `${2 * f}px`,
-    marginBottom: 10 * f,
+    letterSpacing: `${2 * scaleFactor}px`,
+    marginBottom: 10 * scaleFactor,
     flexShrink: 0,
   });
 }
 
 function artworkWrapper(
   art: ArtworkSlot,
-  f: number,
+  scaleFactor: number,
   opts?: { marginTop?: boolean },
 ): SatoriElement {
-  return box(
+  return boxElement(
     {
       display: "flex",
       alignSelf: "center",
@@ -386,10 +400,10 @@ function artworkWrapper(
       height: art.height,
       flexShrink: 0,
       overflow: "hidden",
-      ...(opts?.marginTop ? { marginTop: 14 * f } : {}),
+      ...(opts?.marginTop ? { marginTop: 14 * scaleFactor } : {}),
     },
     [
-      img(art.src as string, {
+      imageElement(art.src as string, {
         width: "100%",
         height: "100%",
         objectFit: "cover",
@@ -399,7 +413,7 @@ function artworkWrapper(
 }
 
 function cardShell(
-  f: number,
+  scaleFactor: number,
   children: SatoriElement[],
   columnGap?: number,
 ): SatoriElement {
@@ -408,58 +422,58 @@ function cardShell(
     flexDirection: "column",
     width: "100%",
     background: CARD_BG,
-    borderRadius: CARD_RADIUS * f,
-    padding: CARD_PAD * f,
+    borderRadius: CARD_RADIUS * scaleFactor,
+    padding: CARD_PAD * scaleFactor,
     boxSizing: "border-box",
-    border: `${OUTLINE_WIDTH * f}px solid ${OUTLINE_COLOR}`,
+    border: `${OUTLINE_WIDTH * scaleFactor}px solid ${OUTLINE_COLOR}`,
   };
-  if (columnGap !== undefined) columnStyle.gap = columnGap * f;
-  return box(columnStyle, children);
+  if (columnGap !== undefined) columnStyle.gap = columnGap * scaleFactor;
+  return boxElement(columnStyle, children);
 }
 
 export function buildPollCardElement(
-  poll: OgPollInput,
-  f: number,
+  poll: OpenGraphPollInput,
+  scaleFactor: number,
   art?: ArtworkSlot | null,
 ): SatoriElement {
   const info = tagInfo(poll.tag);
-  const tagFg = contrastFg(info.hex);
-  const question = cleanQuestion(poll.question, POLL_Q_CAP);
+  const tagFg = contrastForeground(info.hex);
+  const question = cleanQuestion(poll.question, POLL_QUESTION_CAP);
 
   const leftChildren: SatoriElement[] = [];
   if (poll.isNew) {
-    leftChildren.push(pill("NEW", RED, "#ffffff", f));
+    leftChildren.push(statusPillElement("NEW", RED, "#ffffff", scaleFactor));
   }
-  leftChildren.push(pill(info.name, info.hex, tagFg, f));
+  leftChildren.push(statusPillElement(info.name, info.hex, tagFg, scaleFactor));
   leftChildren.push(
-    txt(votesLine(poll.totalVotes), {
+    textElement(votesLine(poll.totalVotes), {
       color: META,
-      fontSize: 13 * f,
+      fontSize: 13 * scaleFactor,
       fontWeight: 400,
       lineHeight: 1.2,
     }),
   );
 
   const rightChildren: SatoriElement[] = [
-    txt(BRAND_TEXT, {
+    textElement(BRAND_TEXT, {
       color: META,
-      fontSize: 13 * f,
+      fontSize: 13 * scaleFactor,
       fontWeight: 400,
       lineHeight: 1.2,
     }),
   ];
   if (brandLogoSrc) {
     rightChildren.push(
-      img(brandLogoSrc, {
-        width: 24 * f,
-        height: 24 * f,
-        marginTop: 3 * f,
-        marginBottom: 3 * f,
+      imageElement(brandLogoSrc, {
+        width: 24 * scaleFactor,
+        height: 24 * scaleFactor,
+        marginTop: 3 * scaleFactor,
+        marginBottom: 3 * scaleFactor,
       }),
     );
   }
 
-  const header = box(
+  const header = boxElement(
     {
       display: "flex",
       flexDirection: "row",
@@ -468,49 +482,49 @@ export function buildPollCardElement(
       flexShrink: 0,
     },
     [
-      box(
+      boxElement(
         {
           display: "flex",
           flexDirection: "row",
           alignItems: "center",
-          gap: 8 * f,
+          gap: 8 * scaleFactor,
         },
         leftChildren,
       ),
-      box(
+      boxElement(
         {
           display: "flex",
           flexDirection: "row",
           alignItems: "center",
-          gap: 8 * f,
+          gap: 8 * scaleFactor,
         },
         rightChildren,
       ),
     ],
   );
 
-  const questionEl = txt(question, {
+  const questionEl = textElement(question, {
     color: BODY,
-    fontSize: 42 * f,
+    fontSize: 42 * scaleFactor,
     fontWeight: 600,
     lineHeight: 1.3,
     flexShrink: 0,
   });
 
   const artworkEl = art?.src
-    ? artworkWrapper(art, f, { marginTop: true })
+    ? artworkWrapper(art, scaleFactor, { marginTop: true })
     : null;
 
   const cardChildren: SatoriElement[] = [header];
   if (poll.showQuestion) cardChildren.push(questionEl);
   if (artworkEl) cardChildren.push(artworkEl);
 
-  return cardShell(f, cardChildren, 14);
+  return cardShell(scaleFactor, cardChildren, 14);
 }
 
 function buildSearchLikeCard(
-  list: OgListInput,
-  f: number,
+  list: OpenGraphListInput,
+  scaleFactor: number,
   layout: "search" | "tag",
 ): SatoriElement {
   const tag = list.tag ?? null;
@@ -520,12 +534,17 @@ function buildSearchLikeCard(
   let headerLeft: SatoriElement;
   if (layout === "tag") {
     const info = tagInfo(tag);
-    headerLeft = bigPill(info.name, info.hex, f, "flex-start");
+    headerLeft = bigTagPillElement(
+      info.name,
+      info.hex,
+      scaleFactor,
+      "flex-start",
+    );
   } else {
-    const title = `“${truncate(normWs(list.query ?? ""), SEARCH_TITLE_CAP)}”`;
-    const titleEl = txt(title, {
+    const title = `“${truncate(normalizeWhitespace(list.query ?? ""), SEARCH_TITLE_CAP)}”`;
+    const titleEl = textElement(title, {
       color: BODY,
-      fontSize: 36 * f,
+      fontSize: 36 * scaleFactor,
       fontWeight: 600,
       lineHeight: 1.25,
       flexShrink: 1,
@@ -533,23 +552,23 @@ function buildSearchLikeCard(
     });
     if (merged) {
       const info = tagInfo(tag);
-      headerLeft = box(
+      headerLeft = boxElement(
         {
           display: "flex",
           flexDirection: "row",
           alignItems: "center",
-          gap: 16 * f,
+          gap: 16 * scaleFactor,
           alignSelf: "flex-start",
           flexShrink: 1,
         },
-        [titleEl, bigPill(info.name, info.hex, f)],
+        [titleEl, bigTagPillElement(info.name, info.hex, scaleFactor)],
       );
     } else {
       headerLeft = titleEl;
     }
   }
 
-  const header = box(
+  const header = boxElement(
     {
       display: "flex",
       flexDirection: "row",
@@ -557,13 +576,13 @@ function buildSearchLikeCard(
       justifyContent: "space-between",
       flexShrink: 0,
     },
-    [headerLeft, brandGroup(f)],
+    [headerLeft, brandGroup(scaleFactor)],
   );
 
-  const metaEl = txt(listMetaLine(list.total, list.order), {
-    marginTop: 10 * f,
+  const metaEl = textElement(listMetaLine(list.total, list.order), {
+    marginTop: 10 * scaleFactor,
     color: META,
-    fontSize: 15 * f,
+    fontSize: 15 * scaleFactor,
     fontWeight: 400,
     lineHeight: 1.2,
     flexShrink: 0,
@@ -573,28 +592,31 @@ function buildSearchLikeCard(
 
   if (entries.length === 0) {
     cardChildren.push(
-      txt("No polls found", {
-        marginTop: 18 * f,
+      textElement("No polls found", {
+        marginTop: 18 * scaleFactor,
         color: META,
-        fontSize: 26 * f,
+        fontSize: 26 * scaleFactor,
         fontWeight: 400,
         lineHeight: 1.3,
         flexShrink: 0,
       }),
     );
   } else {
-    cardChildren.push(listDivider(f));
+    cardChildren.push(listDivider(scaleFactor));
     cardChildren.push(
-      box(
+      boxElement(
         {
           display: "flex",
           flexDirection: "column",
-          gap: 16 * f,
+          gap: 16 * scaleFactor,
           flexShrink: 0,
         },
-        entries.map((e, i) =>
-          entryRow(e, i, f, {
-            qCap: merged || layout === "tag" ? TAG_Q_CAP : SEARCH_Q_CAP,
+        entries.map((entry, index) =>
+          entryRow(entry, index, scaleFactor, {
+            questionCap:
+              merged || layout === "tag"
+                ? TAG_QUESTION_CAP
+                : SEARCH_QUESTION_CAP,
             withTag: !merged && layout === "search",
           }),
         ),
@@ -602,44 +624,46 @@ function buildSearchLikeCard(
     );
   }
 
-  return cardShell(f, cardChildren);
+  return cardShell(scaleFactor, cardChildren);
 }
 
 export function buildListCardElement(
-  list: OgListInput,
-  f: number,
+  list: OpenGraphListInput,
+  scaleFactor: number,
 ): SatoriElement {
-  return buildSearchLikeCard(list, f, list.mode);
+  return buildSearchLikeCard(list, scaleFactor, list.mode);
 }
 
 export function buildHomeCardElement(
-  home: OgHomeInput,
-  f: number,
+  home: OpenGraphHomeInput,
+  scaleFactor: number,
   art?: ArtworkSlot | null,
 ): SatoriElement {
-  const cardChildren: SatoriElement[] = [homeHeader(f)];
+  const cardChildren: SatoriElement[] = [homeHeader(scaleFactor)];
   const featured = home.featured;
   const info = tagInfo(featured.tag);
-  const tagFg = contrastFg(info.hex);
-  const question = cleanQuestion(featured.question, HOME_Q_CAP);
+  const tagFg = contrastForeground(info.hex);
+  const question = cleanQuestion(featured.question, HOME_QUESTION_CAP);
   const recent = home.recent.slice(0, 5);
 
-  const tagPillEl = pill(info.name, info.hex, tagFg, f, { flexShrink: true });
-  const votesEl = txt(votesLine(featured.totalVotes), {
+  const tagPillEl = statusPillElement(info.name, info.hex, tagFg, scaleFactor, {
+    flexShrink: true,
+  });
+  const votesEl = textElement(votesLine(featured.totalVotes), {
     color: META,
-    fontSize: 14 * f,
+    fontSize: 14 * scaleFactor,
     fontWeight: 400,
     lineHeight: 1.2,
     flexShrink: 0,
   });
-  const artworkEl = art?.src ? artworkWrapper(art, f) : null;
+  const artworkEl = art?.src ? artworkWrapper(art, scaleFactor) : null;
 
   const questionRowChildren: SatoriElement[] = [];
   if (featured.showQuestion) {
     questionRowChildren.push(
-      txt(question, {
+      textElement(question, {
         color: BODY,
-        fontSize: 28 * f,
+        fontSize: 28 * scaleFactor,
         fontWeight: 600,
         lineHeight: 1.2,
         whiteSpace: "nowrap",
@@ -649,27 +673,27 @@ export function buildHomeCardElement(
     );
   }
   questionRowChildren.push(
-    box({ display: "flex", flexGrow: 1, flexShrink: 1 }),
+    boxElement({ display: "flex", flexGrow: 1, flexShrink: 1 }),
   );
   questionRowChildren.push(tagPillEl, votesEl);
 
-  cardChildren.push(homeSeparator(f));
-  cardChildren.push(sectionLabel("LATEST POLL", f));
+  cardChildren.push(homeSeparator(scaleFactor));
+  cardChildren.push(sectionLabel("LATEST POLL", scaleFactor));
   cardChildren.push(
-    box(
+    boxElement(
       {
         display: "flex",
         flexDirection: "column",
-        gap: 14 * f,
+        gap: 14 * scaleFactor,
         flexShrink: 0,
       },
       [
-        box(
+        boxElement(
           {
             display: "flex",
             flexDirection: "row",
             alignItems: "center",
-            gap: 12 * f,
+            gap: 12 * scaleFactor,
             flexShrink: 0,
           },
           questionRowChildren,
@@ -680,33 +704,36 @@ export function buildHomeCardElement(
   );
 
   if (recent.length > 0) {
-    cardChildren.push(homeSeparator(f));
-    cardChildren.push(sectionLabel("RECENT POLLS", f));
+    cardChildren.push(homeSeparator(scaleFactor));
+    cardChildren.push(sectionLabel("RECENT POLLS", scaleFactor));
     cardChildren.push(
-      box(
+      boxElement(
         {
           display: "flex",
           flexDirection: "column",
-          gap: 16 * f,
+          gap: 16 * scaleFactor,
           flexShrink: 0,
         },
-        recent.map((e, k) =>
-          entryRow(e, k + 1, f, { qCap: SEARCH_Q_CAP, withTag: true }),
+        recent.map((entry, index) =>
+          entryRow(entry, index + 1, scaleFactor, {
+            questionCap: SEARCH_QUESTION_CAP,
+            withTag: true,
+          }),
         ),
       ),
     );
   }
 
-  return cardShell(f, cardChildren);
+  return cardShell(scaleFactor, cardChildren);
 }
 
-export function buildBrandFallbackElement(f: number): SatoriElement {
-  return cardShell(f, [
-    homeHeader(f),
-    txt(HOME_TAGLINE, {
-      marginTop: 18 * f,
+export function buildBrandFallbackElement(scaleFactor: number): SatoriElement {
+  return cardShell(scaleFactor, [
+    homeHeader(scaleFactor),
+    textElement(HOME_TAGLINE, {
+      marginTop: 18 * scaleFactor,
       color: META,
-      fontSize: 17 * f,
+      fontSize: 17 * scaleFactor,
       fontWeight: 400,
       lineHeight: 1.4,
       flexShrink: 0,

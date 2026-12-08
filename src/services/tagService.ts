@@ -2,7 +2,7 @@ import { prisma } from "@/client";
 import { BadRequestError, NotFoundError } from "@/errors";
 import { Prisma } from "@/generated/prisma/client";
 import { moduleLogger } from "@/logger";
-import { invalidateOg } from "@/og/renderCache";
+import { invalidateOpenGraphCache } from "@/opengraph/renderCache";
 import type { Tag } from "@/types";
 import { emitBotEvent } from "@/websocket/botEventEmitter";
 
@@ -136,7 +136,7 @@ export async function createTag(tagData: TagCreateInput): Promise<Tag> {
 	logger.info(`Created tag "${createdTag.name}" with ID ${createdTag.tag}`);
 
 	emitBotEvent("tags", "create", createdTag.tag);
-	invalidateOg();
+	invalidateOpenGraphCache();
 
 	return createdTag;
 }
@@ -206,7 +206,7 @@ export async function updateTag(
 	});
 
 	emitBotEvent("tags", "update", id);
-	invalidateOg();
+	invalidateOpenGraphCache();
 
 	return updatedTag;
 }

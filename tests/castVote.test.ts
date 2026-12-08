@@ -21,11 +21,11 @@ vi.mock("@/utils/checkDiscordMembership", () => ({
   attachManagementPermsFlag: async () => false,
 }));
 
-const invalidateOgMock = vi.hoisted(() => vi.fn());
+const invalidateOpenGraphCacheMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/og/renderCache", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/og/renderCache")>();
-  return { ...actual, invalidateOg: invalidateOgMock };
+vi.mock("@/opengraph/renderCache", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/opengraph/renderCache")>();
+  return { ...actual, invalidateOpenGraphCache: invalidateOpenGraphCacheMock };
 });
 
 import { createApp } from "@/app";
@@ -248,21 +248,21 @@ describe("bot vote shim (POST /api/v1/bot/polls/:pollId/vote)", () => {
   });
 });
 
-describe("og render cache invalidation on votes", () => {
+describe("OpenGraph render cache invalidation on votes", () => {
   beforeEach(() => {
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
   });
 
   it("invalidates on vote create, update, and remove", async () => {
     await castVote(4, FIXTURE_USER_ID, 1);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
 
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
     await castVote(4, FIXTURE_USER_ID, 0);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
 
-    invalidateOgMock.mockClear();
+    invalidateOpenGraphCacheMock.mockClear();
     await castVote(4, FIXTURE_USER_ID, null);
-    expect(invalidateOgMock).toHaveBeenCalledTimes(1);
+    expect(invalidateOpenGraphCacheMock).toHaveBeenCalledTimes(1);
   });
 });
