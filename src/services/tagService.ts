@@ -14,7 +14,21 @@ export interface TagFilterOptions {
 	end_message_replace?: boolean;
 }
 
-export async function getTags(options: TagFilterOptions = {}): Promise<Tag[]> {
+/** GET /tags row: raw tag row + latest-poll include + list-sort stats. */
+export type TagWithStats = Prisma.TagGetPayload<{
+	include: { polls: true };
+}> &
+	Tag & {
+		poll_count: number;
+		last_poll_at: Date | null;
+	};
+
+export async function getTags(
+	options: TagFilterOptions = {},
+): Promise<TagWithStats[]> {
+	const pollsWhere = options.publishedOnly
+		? { start_time: { lte: new Date() } }
+		: {};
 	const tags = await prisma.tag.findMany({
 		where: {
 			end_message_self_assign: options.end_message_self_assign,
@@ -22,15 +36,16 @@ export async function getTags(options: TagFilterOptions = {}): Promise<Tag[]> {
 		},
 		include: {
 			polls: {
-				where: options.publishedOnly ? { start_time: { lte: new Date() } } : {},
-			orderBy: {
-				// explicit nulls ordering: a draft (NULL start_time) must not
-				// outrank a scheduled poll as the tag's "latest" — Postgres
-				// DESC defaults to NULLS FIRST
-				start_time: { sort: "desc", nulls: "last" },
-			},
+				where: pollsWhere,
+				orderBy: {
+					// explicit nulls ordering: a draft (NULL start_time) must not
+					// outrank a scheduled poll as the tag's "latest" — Postgres
+					// DESC defaults to NULLS FIRST
+					start_time: { sort: "desc", nulls: "last" },
+				},
 				take: 1,
 			},
+			_count: { select: { polls: { where: pollsWhere } } },
 		},
 	});
 
@@ -44,7 +59,11 @@ export async function getTags(options: TagFilterOptions = {}): Promise<Tag[]> {
 		return bTime - aTime;
 	});
 
-	return tags;
+	return tags.map(({ _count, ...row }) => ({
+		...row,
+		poll_count: _count.polls,
+		last_poll_at: row.polls[0]?.start_time ?? null,
+	}));
 }
 
 export async function getTagById(id: number): Promise<Tag | null> {
@@ -151,6 +170,7 @@ const TAG_RESTRICTED_FIELDS = [
 	"tag",
 	"guild_id",
 	"current_num",
+	"updated_at", // server-managed (@updatedAt)
 ] as const satisfies readonly (keyof typeof Prisma.TagScalarFieldEnum)[];
 
 /**

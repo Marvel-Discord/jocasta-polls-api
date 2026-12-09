@@ -14,4 +14,5 @@ export interface Tag {
 	end_message_ping: boolean;
 	end_message_self_assign: boolean;
 	persistent: boolean;
+	updated_at: Date;
 }

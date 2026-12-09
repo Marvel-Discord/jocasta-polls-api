@@ -101,6 +101,7 @@ function assertTagRowShape(tag: any) {
   expect(typeof tag.end_message_ping).toBe("boolean");
   expect(typeof tag.end_message_self_assign).toBe("boolean");
   expect(typeof tag.persistent).toBe("boolean");
+  expect(typeof tag.updated_at).toBe("string");
 }
 
 describe("bot tag mirrors", () => {
@@ -116,6 +117,10 @@ describe("bot tag mirrors", () => {
     expect(response.body[0].polls).toHaveLength(1);
     expect(response.body[0].polls[0].id).toBe(3);
     expect(response.body[1].polls[0].id).toBe(2);
+    expect(response.body[0].poll_count).toBe(3);
+    expect(response.body[0].last_poll_at).toBe("2030-06-01T12:00:00.000Z");
+    expect(response.body[1].poll_count).toBe(3);
+    expect(response.body[1].last_poll_at).toBe("2024-02-15T12:00:00.000Z");
   });
 
   it("gets a single tag (raw row, no polls include); unknown id -> 404", async () => {
@@ -326,6 +331,16 @@ describe("bot tag mirrors", () => {
       .send({ tag: 1, current_num: 5 });
     expect(counter.status).toBe(400);
     expect(FIXTURE_TAGS.find((tag) => tag.tag === 1)?.current_num).toBe(1);
+
+    const stamp = await request(app)
+      .post("/api/v1/bot/tags/update")
+      .set("Authorization", `Bearer ${TOKEN}`)
+      .set("X-Discord-User-Id", USER)
+      .send({
+        tag: 1,
+        updated_at: "2020-01-01T00:00:00.000Z",
+      });
+    expect(stamp.status).toBe(400);
   });
 });
 
@@ -365,6 +380,20 @@ describe("web tag update twin (session + management perms)", () => {
     expect(stored?.name).toBe("T1 web renamed");
     expect(stored?.channel_id).toBe(103n);
     expect(stored?.end_message_ping).toBe(true);
+  });
+
+  it("list: rows carry the stat fields (poll_count, last_poll_at, updated_at)", async () => {
+    const response = await request(webApp).get("/");
+
+    expect(response.status).toBe(200);
+    expect(Array.isArray(response.body)).toBe(true);
+    response.body.forEach(assertTagRowShape);
+    response.body.forEach((tag: any) => {
+      expect(typeof tag.poll_count).toBe("number");
+      expect(
+        tag.last_poll_at === null || typeof tag.last_poll_at === "string",
+      ).toBe(true);
+    });
   });
 });
 

@@ -40,6 +40,7 @@ const TAG_ROW = {
   end_message_ping: false,
   end_message_self_assign: false,
   persistent: true,
+  updated_at: new Date("2026-01-01T12:00:00Z"),
 };
 
 type PollFixture = Omit<

@@ -36,6 +36,8 @@ const P3_START = new Date("2030-06-01T12:00:00.000Z"); // far-future constant
 const P4_END = new Date("2030-07-01T12:00:00.000Z");
 const P5_START = new Date("2023-05-01T12:00:00.000Z");
 const P5_END = new Date("2024-05-01T12:00:00.000Z");
+const TAG_CREATED_AT = new Date("2024-04-01T12:00:00.000Z");
+const TAG_UPDATED_AT = new Date("2024-06-01T12:00:00.000Z");
 
 export type FixturePoll = {
   id: number;
@@ -80,6 +82,7 @@ export type FixtureTag = {
   end_message_ping: boolean;
   end_message_self_assign: boolean;
   persistent: boolean;
+  updated_at: Date;
 };
 
 export type FixtureGuildSettings = {
@@ -233,6 +236,8 @@ export const FIXTURE_VOTES: FixtureVote[] = [
 ];
 
 // T1: persistent, both end-message flags set. T2: non-persistent, neither.
+// Tag rows start at TAG_CREATED_AT; tagUpdate overwrites updated_at with
+// TAG_UPDATED_AT (deterministic @updatedAt emulation).
 export const FIXTURE_TAGS: FixtureTag[] = [
   {
     tag: 1,
@@ -250,6 +255,7 @@ export const FIXTURE_TAGS: FixtureTag[] = [
     end_message_ping: false,
     end_message_self_assign: true,
     persistent: true,
+    updated_at: TAG_CREATED_AT,
   },
   {
     tag: 2,
@@ -267,6 +273,7 @@ export const FIXTURE_TAGS: FixtureTag[] = [
     end_message_ping: false,
     end_message_self_assign: false,
     persistent: false,
+    updated_at: TAG_CREATED_AT,
   },
 ];
 
@@ -879,6 +886,12 @@ async function tagFindMany(args: MockArgs = {}): Promise<Row[]> {
   ) {
     return unsupported("tag.findMany include", include);
   }
+  // tagService.getTags: _count: { select: { polls: { where } } } — the
+  // count filter shares pollsWhere; matchPoll validates its shape.
+  const countInclude = isRecord(include) ? include._count : undefined;
+  const countSelect = isRecord(countInclude) ? countInclude.select : undefined;
+  const countPolls = isRecord(countSelect) ? countSelect.polls : undefined;
+  const countWhere = isRecord(countPolls) ? countPolls.where : undefined;
   return rows.map((tag) => {
     const polls = FIXTURE_POLLS.filter(
       (poll) => poll.tag === tag.tag && matchPoll(poll, pollsWhere),
@@ -886,7 +899,16 @@ async function tagFindMany(args: MockArgs = {}): Promise<Row[]> {
       .sort((a, b) => cmpNum(toMillis(a.start_time), toMillis(b.start_time), dir))
       .slice(0, take)
       .map((poll) => ({ ...poll }));
-    return { ...tag, polls };
+    const counted = FIXTURE_POLLS.filter(
+      (poll) =>
+        poll.tag === tag.tag &&
+        (countWhere === undefined || matchPoll(poll, countWhere)),
+    ).length;
+    return {
+      ...tag,
+      polls,
+      ...(countInclude !== undefined ? { _count: { polls: counted } } : {}),
+    };
   });
 }
 
@@ -927,6 +949,7 @@ const TAG_FIELD_NAMES = new Set([
   "end_message_ping",
   "end_message_self_assign",
   "persistent",
+  "updated_at",
 ]);
 
 /**
@@ -966,14 +989,22 @@ async function tagUpdate(args: MockArgs): Promise<Row> {
       row[key] = value;
     }
   }
+  // Prisma @updatedAt: every update overwrites the stamp server-side.
+  row.updated_at = TAG_UPDATED_AT;
   return { ...tag };
 }
 
 async function tagCreate(args: MockArgs): Promise<Row> {
   const data = args.data;
+  // The service's create data omits updated_at — Prisma applies
+  // @default(now()) — so validate the issued shape, then stamp the
+  // fixed default onto the created row below.
   if (
     !isRecord(data) ||
-    !hasExactKeys(data, [...TAG_FIELD_NAMES]) ||
+    !hasExactKeys(
+      data,
+      [...TAG_FIELD_NAMES].filter((name) => name !== "updated_at"),
+    ) ||
     typeof data.tag !== "number" ||
     typeof data.name !== "string" ||
     typeof data.guild_id !== "bigint" ||
@@ -987,7 +1018,7 @@ async function tagCreate(args: MockArgs): Promise<Row> {
       `fixture prisma mock: tag.create duplicate id ${data.tag} (PK)`,
     );
   }
-  const row = { ...data } as FixtureTag;
+  const row = { ...data, updated_at: TAG_CREATED_AT } as FixtureTag;
   FIXTURE_TAGS.push(row);
   return { ...row };
 }
