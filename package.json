@@ -45,7 +45,7 @@
     "satori": "^0.64.3",
     "sharp": "^0.35.6",
     "ws": "^8.21.3",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/connect-redis": "^0.0.23",
